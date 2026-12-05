@@ -1,0 +1,6 @@
+# secrets and local-only files
+.env
+*.env
+!.env.example
+_local_originals/
+_to_delete/
