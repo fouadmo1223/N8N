@@ -1,0 +1,560 @@
+{
+  "name": "Website Uptime Monitor With Incidents",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Uptime monitor\nChecks every 5 minutes, alerts only when a site goes down or recovers, and sends a daily report.\n\n1. Edit the site list in `Sites To Check`\n2. Data table `uptime_state`: url, status, since, lastCode, lastMs\n3. Connect Telegram and set the chat ID",
+        "width": 460,
+        "height": 320
+      },
+      "id": "f67765f8-df0e-5c53-9b82-1148a3241ab7",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "99e59eb8-fee5-5597-9234-d6d7201826cb",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { name: 'Main website', url: 'https://example.com' },\n  { name: 'API health', url: 'https://example.com/health' },\n].map(json => ({ json }));"
+      },
+      "id": "22941b03-d2c9-5ab9-acde-116c1ef759ad",
+      "name": "Sites To Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "d3dc9c66-e066-5fbf-84e4-6edce07daac0",
+      "name": "Ping Site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const sites = $('Sites To Check').all();\nconst results = $input.all().map((r, i) => {\n  const code = r.json.statusCode || 0;\n  return { ...sites[i].json, code, up: code >= 200 && code < 400 };\n});\nreturn [{ json: { results } }];"
+      },
+      "id": "317558cd-686a-5eef-b71f-bb4457cdcf3e",
+      "name": "Collect Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "uptime_state"
+        },
+        "returnAll": true
+      },
+      "id": "3d1bea44-952e-5988-836e-14b040222654",
+      "name": "Load Previous State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const previous = Object.fromEntries($input.all().map(i => [i.json.url, i.json]));\nconst now = new Date().toISOString();\nreturn $('Collect Results').first().json.results.map(site => {\n  const old = previous[site.url];\n  const status = site.up ? 'up' : 'down';\n  const changed = old ? old.status !== status : status === 'down';\n  const since = old && old.status === status ? old.since : now;\n  const downMinutes = changed && status === 'up' && old ? Math.round((Date.now() - new Date(old.since)) / 60000) : 0;\n  return { json: { name: site.name, url: site.url, status, since, lastCode: site.code, changed, downMinutes } };\n});"
+      },
+      "id": "57483b82-a687-528d-bcb0-5669245e6ae1",
+      "name": "Detect Changes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "uptime_state"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "url",
+              "keyValue": "={{ $json.url }}",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "url": "={{ $json.url }}",
+            "status": "={{ $json.status }}",
+            "since": "={{ $json.since }}",
+            "lastCode": "={{ $json.lastCode }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "url",
+              "displayName": "url",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "since",
+              "displayName": "since",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastCode",
+              "displayName": "lastCode",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "ce17f6db-bf69-5b31-8b9e-6a18c1a8a35b",
+      "name": "Save State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b82e6269-baaa-5257-9f8b-2002d0e5edea",
+              "leftValue": "={{ $('Detect Changes').item.json.changed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "39082ccf-e31b-5192-9b84-07443d8d3cfe",
+      "name": "State Changed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ec7213c0-51a0-5374-a0e4-0ac0fe8e17ef",
+                    "leftValue": "={{ $('Detect Changes').item.json.status }}",
+                    "rightValue": "down",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "down"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6bd4d753-8e44-532a-9c4d-8ff84bcb6a46",
+                    "leftValue": "={{ $('Detect Changes').item.json.status }}",
+                    "rightValue": "up",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "up"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "e3203785-6fb5-55e0-8f58-116242f53f7c",
+      "name": "Down Or Recovered",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=DOWN: {{ $('Detect Changes').item.json.name }}\n{{ $('Detect Changes').item.json.url }}\nStatus code: {{ $('Detect Changes').item.json.lastCode || 'no response' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4862923d-b05c-502b-8842-de2771933aec",
+      "name": "Alert Down",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        80
+      ],
+      "webhookId": "1928d40d-cd19-5241-b58c-e8137cae2788"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=RECOVERED: {{ $('Detect Changes').item.json.name }}\nDown for about {{ $('Detect Changes').item.json.downMinutes }} minutes",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c5b679cf-e1c8-543d-bfbb-09d12f67c6aa",
+      "name": "Alert Recovered",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        300
+      ],
+      "webhookId": "5b4b9441-316f-508a-b669-25e09cd894fe"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "f2412145-4955-5f49-afe2-5630c6874d17",
+      "name": "Daily At 9",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "uptime_state"
+        },
+        "returnAll": true
+      },
+      "id": "97f0e21f-0478-5bdd-8491-985723ef68fd",
+      "name": "Read All State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst down = rows.filter(r => r.status === 'down').length;\nconst lines = rows.map(r => `${r.status === 'up' ? 'OK  ' : 'DOWN'} ${r.url} (since ${r.since})`);\nreturn [{ json: { text: `Daily uptime report: ${rows.length - down}/${rows.length} up\\n\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "44f18e1d-fa6b-5ae3-8344-93888648fdaa",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5a215ef2-67ce-5f15-8cfd-a50f99ffda22",
+      "name": "Send Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        560
+      ],
+      "webhookId": "7aa82199-9600-58dd-92c3-8f14f1ccf618"
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Sites To Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sites To Check": {
+      "main": [
+        [
+          {
+            "node": "Ping Site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ping Site": {
+      "main": [
+        [
+          {
+            "node": "Collect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Results": {
+      "main": [
+        [
+          {
+            "node": "Load Previous State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Previous State": {
+      "main": [
+        [
+          {
+            "node": "Detect Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Changes": {
+      "main": [
+        [
+          {
+            "node": "Save State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save State": {
+      "main": [
+        [
+          {
+            "node": "State Changed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "State Changed?": {
+      "main": [
+        [
+          {
+            "node": "Down Or Recovered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Down Or Recovered": {
+      "main": [
+        [
+          {
+            "node": "Alert Down",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Recovered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily At 9": {
+      "main": [
+        [
+          {
+            "node": "Read All State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All State": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Send Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
