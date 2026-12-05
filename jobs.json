@@ -1,0 +1,1331 @@
+{
+  "name": "jobs",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "id": "4240587b-b54f-4403-9cb7-ac0052c2ff44",
+      "name": "Send Applications At 8 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "joobleApiKey",
+              "type": "string",
+              "value": "YOUR_JOOBLE_API_KEY"
+            },
+            {
+              "id": "c2",
+              "name": "cvUrl",
+              "type": "string",
+              "value": "https://potifolio-eta-six.vercel.app/CV_Fouad_Mohamed.pdf"
+            },
+            {
+              "id": "c3",
+              "name": "keywords",
+              "type": "string",
+              "value": "Front End Developer React Next.js"
+            },
+            {
+              "id": "c4",
+              "name": "sendMode",
+              "type": "string",
+              "value": "draft"
+            },
+            {
+              "id": "c5",
+              "name": "dailyLimit",
+              "type": "number",
+              "value": 15
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "695dead7-61a0-4487-b4f6-f1341213a40e",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { json: { location: 'Egypt' } },\n  { json: { location: 'Saudi Arabia' } },\n  { json: { location: 'Morocco' } },\n  { json: { location: 'United States' } },\n  { json: { location: 'Canada' } },\n  { json: { location: 'Kuwait' } },\n  { json: { location: 'Bahrain' } },\n  { json: { location: 'Qatar' } },\n  { json: { location: 'Oman' } },\n  { json: { location: 'Jordan' } },\n  { json: { location: 'United Arab Emirates' } }\n];"
+      },
+      "id": "1de3f85d-9f1d-45f5-8774-93010cfac9c6",
+      "name": "Target Countries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://jooble.org/api/{{ $(\"Config\").first().json.joobleApiKey }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"keywords\": $(\"Config\").first().json.keywords, \"location\": $json.location, \"page\": 1 } }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "35b5f38b-b064-4805-ba9d-29bb39b67110",
+      "name": "Search Jooble Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        784,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "jobs",
+        "options": {}
+      },
+      "id": "414030ab-9b5e-48e0-8d2f-2faa385914cf",
+      "name": "Split Jobs",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "smkWcRIwYFo9X7r9"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_link",
+              "keyValue": "={{ $json.link }}"
+            }
+          ]
+        }
+      },
+      "id": "e36f9259-7e66-41ea-bf5a-3025cc1448ce",
+      "name": "Job Not Seen Before",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1312,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $input.all();\nconst bad = /(noreply|no-reply|donotreply|example\\.|sentry|wixpress|jooble|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.webp|\\.svg|@2x)/i;\nconst rx = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}/gi;\nconst seenLinks = new Set();\nconst seenEmails = new Set();\nconst out = [];\nfor (const item of jobs) {\n  const j = item.json;\n  if (!j.link || seenLinks.has(j.link)) continue;\n  seenLinks.add(j.link);\n  const snippet = String(j.snippet || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\\s+/g, ' ').trim();\n  const found = (snippet.match(rx) || []).map(e => e.toLowerCase()).filter(e => !bad.test(e));\n  const uniq = [...new Set(found)];\n  let email = uniq.find(e => /(hr|career|job|recruit|talent|hiring|apply)/.test(e)) || uniq[0] || '';\n  if (email && seenEmails.has(email)) email = '';\n  if (email) seenEmails.add(email);\n  out.push({ json: { title: j.title || '', company: j.company || '', location: j.location || '', link: j.link, needs: snippet.slice(0, 500), email: email } });\n}\nreturn out;"
+      },
+      "id": "ea8108e5-1d1e-4b3d-843a-71d04ab29695",
+      "name": "Find Contact Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "e1",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "2df1f3c8-b27a-48e6-9e43-5d38ea525cee",
+      "name": "Contact Email Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "smkWcRIwYFo9X7r9"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "keyValue": "={{ $json.email }}"
+            }
+          ]
+        }
+      },
+      "id": "e404b1f6-939a-4f75-9903-24ed8b45503f",
+      "name": "Email Not Contacted Before",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": "={{ $(\"Config\").first().json.dailyLimit }}"
+      },
+      "id": "b9903a7f-f9ed-445f-a5c7-be70216fab78",
+      "name": "Daily Send Cap",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2608,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "2322d2ab-fe83-49a4-9842-116433d59722",
+      "name": "One Job At A Time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2864,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "subject",
+              "type": "string",
+              "value": "=Frontend Developer application - {{ $json.title }}"
+            },
+            {
+              "id": "b2",
+              "name": "body",
+              "type": "string",
+              "value": "=Hello {{ $json.company || \"Hiring\" }} team,\n\nI am Fouad, a Frontend Developer with 2+ years of experience building responsive web and mobile products with React, Next.js, React Native, TypeScript and Redux (e-commerce, real-time delivery and e-learning platforms).\n\nI came across your \"{{ $json.title }}\" opening ({{ $json.location }}) and would love to be considered. A few highlights:\n- Built production Next.js apps with live tracking, role-based access and REST/WebSocket integration\n- Improved loading efficiency by around 30% on production sites\n- Strong UI craft with Tailwind CSS, ShadCN, GSAP and Framer Motion\n\nMy CV is attached. Portfolio: https://portfolio-v2-lake-rho.vercel.app | GitHub: https://github.com/fouadmo1223 | LinkedIn: https://linkedin.com/in/fouadmohamed2000\n\nIf I reached the wrong contact, just let me know and I will not follow up.\n\nBest regards,\nFouad Mohamed Abdelkader\nFrontend Developer\n01016218389 | fm0850020@gmail.com"
+            },
+            {
+              "id": "b3",
+              "name": "sendMode",
+              "type": "string",
+              "value": "={{ $(\"Config\").first().json.sendMode }}"
+            },
+            {
+              "id": "b4",
+              "name": "cvUrl",
+              "type": "string",
+              "value": "={{ $(\"Config\").first().json.cvUrl }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c0791e3d-a955-410a-9920-3382034cfa35",
+      "name": "Write Application Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3120,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.cvUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "cv"
+            }
+          }
+        }
+      },
+      "id": "f981d12f-66b6-4493-93e9-809cee0fe0d4",
+      "name": "Download CV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3392,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "s1",
+              "leftValue": "={{ $(\"Write Application Email\").item.json.sendMode }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "send"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "37fc0034-cf20-4c4d-9854-7e8d59efa90d",
+      "name": "Send Or Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3648,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Write Application Email\").item.json.email }}",
+        "subject": "={{ $(\"Write Application Email\").item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $(\"Write Application Email\").item.json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "cv"
+              }
+            ]
+          },
+          "senderName": "Fouad Mohamed"
+        }
+      },
+      "id": "25e40a87-eda1-4128-9c4c-529c497ec932",
+      "name": "Send Application",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3904,
+        -224
+      ],
+      "webhookId": "2b89b9f7-ab05-4e03-839a-00c6a059d5a1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Y9JIGgpIJGg9QnDy",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $(\"Write Application Email\").item.json.subject }}",
+        "message": "={{ $(\"Write Application Email\").item.json.body }}",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "cv"
+              }
+            ]
+          },
+          "sendTo": "={{ $(\"Write Application Email\").item.json.email }}"
+        }
+      },
+      "id": "c58caabb-3416-4148-b6ae-e9acb2b01fc8",
+      "name": "Save Application As Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3904,
+        -16
+      ],
+      "webhookId": "41444cfd-59ee-4eb1-8f56-e5aeeaebfff2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Y9JIGgpIJGg9QnDy",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "smkWcRIwYFo9X7r9"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "job_link",
+              "id": "job_link",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "title",
+              "id": "title",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "company",
+              "id": "company",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "location",
+              "id": "location",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "email",
+              "id": "email",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "processed_at",
+              "id": "processed_at",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "needs",
+              "id": "needs",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "company": "={{ $(\"Write Application Email\").item.json.company }}",
+            "email": "={{ $(\"Write Application Email\").item.json.email }}",
+            "job_link": "={{ $(\"Write Application Email\").item.json.link }}",
+            "location": "={{ $(\"Write Application Email\").item.json.location }}",
+            "needs": "={{ $(\"Write Application Email\").item.json.needs }}",
+            "processed_at": "={{ $now.toISO() }}",
+            "status": "={{ $(\"Write Application Email\").item.json.sendMode === \"send\" ? \"sent\" : \"drafted\" }}",
+            "title": "={{ $(\"Write Application Email\").item.json.title }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "38b19f27-ccbe-4d53-a405-56e56c69dbac",
+      "name": "Log Application",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4160,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 90
+      },
+      "id": "6f7d5f6a-6bc1-4667-b845-07a5f43ded8a",
+      "name": "Pause Between Emails",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4432,
+        -128
+      ],
+      "webhookId": "246b6f1d-3e45-45a7-96de-a18314b4c799"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "smkWcRIwYFo9X7r9"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "job_link",
+              "id": "job_link",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "title",
+              "id": "title",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "company",
+              "id": "company",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "location",
+              "id": "location",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "email",
+              "id": "email",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "processed_at",
+              "id": "processed_at",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "needs",
+              "id": "needs",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "company": "={{ $json.company }}",
+            "email": "",
+            "job_link": "={{ $json.link }}",
+            "location": "={{ $json.location }}",
+            "needs": "={{ $json.needs }}",
+            "processed_at": "={{ $now.toISO() }}",
+            "status": "no_email_apply_manually",
+            "title": "={{ $json.title }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "bd133cbf-859e-4864-b2f0-0678dcb8919a",
+      "name": "Log No-Email Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3904,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 22
+            }
+          ]
+        }
+      },
+      "id": "f14248ce-11ac-44eb-8189-a69521905927",
+      "name": "Daily Report At 10 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "smkWcRIwYFo9X7r9"
+        },
+        "returnAll": true
+      },
+      "id": "2c6f081c-271b-4613-ae51-7284ffc1d0b1",
+      "name": "Get All Logged Jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        528
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = $now.toFormat('yyyy-MM-dd');\nconst rows = $input.all().map(i => i.json).filter(r => r && r.processed_at && String(r.processed_at).startsWith(today));\nconst applied = rows.filter(r => r.status === 'sent' || r.status === 'drafted');\nconst manual = rows.filter(r => r.status === 'no_email_apply_manually');\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet html = '<h2>Job applications report - ' + today + '</h2>';\nhtml += '<p>Applications (sent or drafted): <b>' + applied.length + '</b> &nbsp;|&nbsp; Jobs with no contact email (apply manually): <b>' + manual.length + '</b></p>';\nif (applied.length) {\n  html += '<h3>Companies you applied to</h3><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\"><tr><th>Company</th><th>Role</th><th>Location</th><th>Email</th><th>Status</th><th>What they need</th></tr>';\n  for (const r of applied) {\n    html += '<tr><td>' + esc(r.company) + '</td><td>' + esc(r.title) + '</td><td>' + esc(r.location) + '</td><td>' + esc(r.email) + '</td><td>' + esc(r.status) + '</td><td>' + esc(r.needs) + '</td></tr>';\n  }\n  html += '</table>';\n} else {\n  html += '<p>No applications were sent or drafted today.</p>';\n}\nif (manual.length) {\n  html += '<h3>Apply manually (no email found)</h3><ul>';\n  for (const r of manual) {\n    html += '<li>' + esc(r.company) + ' - ' + esc(r.title) + ' (' + esc(r.location) + ') - <a href=\"' + esc(r.job_link) + '\">job link</a></li>';\n  }\n  html += '</ul>';\n}\nreturn [{ json: { subject: 'Job applications report - ' + today + ' (' + applied.length + ' applied)', html: html } }];"
+      },
+      "id": "95fffd5b-b2b6-4605-b6ff-df4b431ba92f",
+      "name": "Build Daily Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "fm0850020@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7466f053-5e60-422b-ab6b-6bda22b85a7b",
+      "name": "Email Report To Me",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        528
+      ],
+      "webhookId": "6f7c3845-2a50-496f-a53a-5f7aa8ee219f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Y9JIGgpIJGg9QnDy",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Setup\n1. Config node: paste your free Jooble API key (jooble.org/api/about) and a public direct link to your CV PDF.\n2. sendMode = draft saves emails as Gmail drafts for review. Change to send once you trust the output.\n3. Applications run at 8 PM, report email at 10 PM (Africa/Cairo). Everything is logged in the job_applications data table.",
+        "height": 216,
+        "width": 420,
+        "color": 4
+      },
+      "id": "81cbc77a-ed2f-4375-a917-1ae4576f6865",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        64,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 5
+      },
+      "id": "284e4569-ac01-44bb-adec-4d8440b389a2",
+      "name": "Lookup Cap",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2352,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "MapSearch",
+        "operation": "search",
+        "query": "={{ $json.company + \" official website careers contact email\" }}",
+        "limit": 5,
+        "requestOptions": {}
+      },
+      "id": "b1e828b7-0d5d-450d-b998-0d6edd5d12b6",
+      "name": "Search Company Website",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        2608,
+        304
+      ],
+      "credentials": {
+        "firecrawlApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $('Lookup Cap').all();\nconst res = $input.all();\nconst boards = /(linkedin|indeed|glassdoor|jooble|facebook|instagram|twitter|x\\.com|youtube|wikipedia|bayt|naukri|ziprecruiter|monster|google|crunchbase|drjobs|decentrajobs|creativetechgigs|workable|lever\\.co|greenhouse|smartrecruiters|tiktok|pinterest|reddit|gulftalent|akhtaboot|wuzzuf)/i;\nconst bad = /(noreply|no-reply|donotreply|example\\.|sentry|wixpress|jooble|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.webp|\\.svg|@2x)/i;\nconst rx = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}/gi;\nreturn jobs.map((j, i) => {\n  const job = j.json;\n  const raw = JSON.stringify(res[i] ? res[i].json : {});\n  const token = String(job.company || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length >= 3 && !/^(the|and|for|inc|llc|ltd|company|group|with|innovate)$/.test(w))[0] || '';\n  const hosts = (raw.match(/https?:\\/\\/[^\"\\s\\\\)]+/g) || []).map(u => u.replace(/^https?:\\/\\//, '').split(/[\\/?#]/)[0].replace(/^www\\./, '').toLowerCase());\n  const domain = token ? (hosts.find(h => !boards.test(h) && h.replace(/[^a-z0-9]/g, '').includes(token)) || '') : '';\n  const emails = [...new Set((raw.match(rx) || []).map(e => e.toLowerCase()).filter(e => !bad.test(e)))].filter(e => domain && (e.endsWith('@' + domain) || e.endsWith('.' + domain)));\n  const email = emails.find(e => /(hr|career|job|recruit|talent|hiring|apply)/.test(e)) || emails[0] || '';\n  return { json: { ...job, domain: domain, email: email } };\n});"
+      },
+      "id": "a361ee88-89de-4f46-be9a-be9a6bf7e029",
+      "name": "Find Domain And Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2864,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "w1",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "7c0d3504-82ae-4090-a5a4-9ae5511d4c01",
+      "name": "Email From Website?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3120,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d1",
+              "leftValue": "={{ $json.domain }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "b5e75f15-6831-4bd6-be11-572bf1309480",
+      "name": "Domain Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3392,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $('Domain Found?').all();\nconst res = $input.all();\nconst bad = /(noreply|no-reply|donotreply|example\\.|sentry|wixpress|jooble|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.webp|\\.svg|@2x)/i;\nconst rx = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}/gi;\nreturn jobs.map((j, i) => {\n  const job = j.json;\n  const domain = String(job.domain || '');\n  const raw = JSON.stringify(res[i] ? res[i].json : {});\n  const emails = [...new Set((raw.match(rx) || []).map(e => e.toLowerCase()).filter(e => !bad.test(e)))].filter(e => domain && (e.endsWith('@' + domain) || e.endsWith('.' + domain)));\n  const email = emails.find(e => /(hr|career|job|recruit|talent|hiring|apply)/.test(e)) || emails.find(e => /^(info|contact|hello|office|admin|support)@/.test(e)) || emails[0] || '';\n  return { json: { ...job, email: email } };\n});"
+      },
+      "id": "9180ff71-bc7a-4ee8-8331-bb16805b1575",
+      "name": "Pick Site Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3904,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "h1",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "6a374e65-1695-4fc0-953d-516f192be5d2",
+      "name": "Site Email Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4160,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "MapSearch",
+        "operation": "search",
+        "query": "={{ \"site:\" + $json.domain + \" contact careers email\" }}",
+        "limit": 5,
+        "requestOptions": {}
+      },
+      "id": "8d3a504c-8959-48d6-98da-6b819404e790",
+      "name": "Search Inside Company Site",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        3648,
+        384
+      ],
+      "credentials": {
+        "firecrawlApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Send Applications At 8 PM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Target Countries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target Countries": {
+      "main": [
+        [
+          {
+            "node": "Search Jooble Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Jooble Jobs": {
+      "main": [
+        [
+          {
+            "node": "Split Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Jobs": {
+      "main": [
+        [
+          {
+            "node": "Job Not Seen Before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Contact Email": {
+      "main": [
+        [
+          {
+            "node": "Contact Email Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Email Found?": {
+      "main": [
+        [
+          {
+            "node": "Email Not Contacted Before",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Cap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Not Contacted Before": {
+      "main": [
+        [
+          {
+            "node": "Daily Send Cap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Send Cap": {
+      "main": [
+        [
+          {
+            "node": "One Job At A Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Job At A Time": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Write Application Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Application Email": {
+      "main": [
+        [
+          {
+            "node": "Download CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CV": {
+      "main": [
+        [
+          {
+            "node": "Send Or Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Or Draft?": {
+      "main": [
+        [
+          {
+            "node": "Send Application",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Application As Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Application": {
+      "main": [
+        [
+          {
+            "node": "Log Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Application As Draft": {
+      "main": [
+        [
+          {
+            "node": "Log Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Application": {
+      "main": [
+        [
+          {
+            "node": "Pause Between Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Between Emails": {
+      "main": [
+        [
+          {
+            "node": "One Job At A Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Report At 10 PM": {
+      "main": [
+        [
+          {
+            "node": "Get All Logged Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Logged Jobs": {
+      "main": [
+        [
+          {
+            "node": "Build Daily Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Daily Report": {
+      "main": [
+        [
+          {
+            "node": "Email Report To Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Not Seen Before": {
+      "main": [
+        [
+          {
+            "node": "Find Contact Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Cap": {
+      "main": [
+        [
+          {
+            "node": "Search Company Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Company Website": {
+      "main": [
+        [
+          {
+            "node": "Find Domain And Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Domain And Email": {
+      "main": [
+        [
+          {
+            "node": "Email From Website?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email From Website?": {
+      "main": [
+        [
+          {
+            "node": "Email Not Contacted Before",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Domain Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Domain Found?": {
+      "main": [
+        [
+          {
+            "node": "Search Inside Company Site",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log No-Email Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Site Email": {
+      "main": [
+        [
+          {
+            "node": "Site Email Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Site Email Found?": {
+      "main": [
+        [
+          {
+            "node": "Email Not Contacted Before",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log No-Email Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Inside Company Site": {
+      "main": [
+        [
+          {
+            "node": "Pick Site Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Africa/Cairo"
+  },
+  "versionId": "fab942d1-a627-456a-af84-b96b25fba1f9",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [
+    {
+      "id": "888e3aed-8c9a-47d6-8179-acf768bee043",
+      "name": "Find jobs",
+      "nodeIds": [
+        "1de3f85d-9f1d-45f5-8774-93010cfac9c6",
+        "35b5f38b-b064-4805-ba9d-29bb39b67110",
+        "414030ab-9b5e-48e0-8d2f-2faa385914cf"
+      ],
+      "description": "Searches Jooble for frontend jobs in 11 countries"
+    },
+    {
+      "id": "b4e9a6e0-1d09-4d3a-af5e-d389fc54f202",
+      "name": "Apply to each job",
+      "nodeIds": [
+        "c0791e3d-a955-410a-9920-3382034cfa35",
+        "f981d12f-66b6-4493-93e9-809cee0fe0d4",
+        "37fc0034-cf20-4c4d-9854-7e8d59efa90d",
+        "25e40a87-eda1-4128-9c4c-529c497ec932",
+        "c58caabb-3416-4148-b6ae-e9acb2b01fc8",
+        "38b19f27-ccbe-4d53-a405-56e56c69dbac",
+        "6f7d5f6a-6bc1-4667-b845-07a5f43ded8a"
+      ],
+      "description": "Writes the email, attaches CV, drafts or sends, logs it"
+    },
+    {
+      "id": "6fb986bf-f359-4ee5-980b-0a4cee530b2c",
+      "name": "10 PM report",
+      "nodeIds": [
+        "2c6f081c-271b-4613-ae51-7284ffc1d0b1",
+        "95fffd5b-b2b6-4605-b6ff-df4b431ba92f",
+        "7466f053-5e60-422b-ab6b-6bda22b85a7b"
+      ],
+      "description": "Builds the daily report and emails it to you"
+    }
+  ],
+  "id": "1aFawVv1hMQH26BO",
+  "tags": []
+}
