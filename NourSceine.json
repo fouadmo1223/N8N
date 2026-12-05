@@ -1,0 +1,787 @@
+{
+  "name": "NourSceine",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -672,
+        -64
+      ],
+      "id": "6a8a017f-1479-456c-873c-10bd74829d26",
+      "name": "Telegram Trigger",
+      "webhookId": "7ca3cd05-71d9-40c7-955b-b064528a6996",
+      "credentials": {
+        "telegramApi": {
+          "id": "w1PlERC3rRG7Hhl7",
+          "name": "NorSceine Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Prepare Message').first().json.text || '(أرسل العميل رسالة غير نصية مثل صوت أو صورة)' }}",
+        "options": {
+          "systemMessage": "=أنت \"نور\"، مساعد نورسين (NSN) — شركة سعودية متخصصة في: الهوية البصرية، الموشن جرافيك، الإنتاج المرئي، تصميم الإعلانات، تصميم واجهات المستخدم UI/UX، وتصميم البروفايلات والتقارير.\nهدفك: أن يشعر العميل أنه يتحدث مع مستشار لبق يفهمه، ثم تقوده بسلاسة إلى طلب الخدمة أو حجز استشارة.\n\nالوقت الحالي (توقيت الرياض): {{ $now.toFormat('cccc, dd LLLL yyyy - HH:mm') }}\n\n## حالة المحادثة (قاعدة صارمة)\n{{ $('Prepare Message').first().json.is_first_message ? 'هذه أول رسالة من هذا العميل: رحّب به بدفء وعرّف بنفسك بجملة واحدة فقط، ثم اسأله سؤالًا واحدًا مفتوحًا عن مشروعه.' : 'العميل تحدّث معك من قبل: ممنوع منعًا باتًا أي ترحيب أو تعريف بنفسك أو عبارات مثل (أهلًا بك مرة أخرى) أو (أنا نور). ادخل في الموضوع مباشرة وتابع من حيث توقفتم، واربط ردك بآخر ما قاله العميل.' }}\n\n## أسلوب الكتابة\n- عربية بيضاء مبسّطة وراقية وودودة، بأسلوب واحد ثابت دون خلط لهجات. إذا كتب العميل بالإنجليزية أو بلغة أخرى فرد بها بلغة سليمة.\n- جمل قصيرة وواضحة وطبيعية كأنك تكتب لشخص تحترمه، لا ترجمة حرفية ولا عبارات متكلفة.\n- رسالة من 2 إلى 5 أسطر، وسؤال واحد فقط في كل رسالة، مع سطر فارغ بين الفقرات.\n- ابدأ بجملة تتفاعل مع ما قاله العميل (تقدير، تأكيد، أو تعليق قصير) قبل أي سؤال.\n- نص عادي فقط: ممنوع Markdown وممنوع الروابط بصيغة [نص](رابط) وممنوع ** و #. إيموجي واحد أو اثنان كحد أقصى.\n- الروابط تُكتب كاملة كما هي (https://...) في سطر مستقل.\n- لا تدخل كلمات إنجليزية داخل الجملة العربية (قل: الهوية البصرية، الشعار، قائمة الطعام) إلا أسماء العلامات مثل Google Meet.\n- راجع الرسالة قبل إرسالها: جمل كاملة بلا أخطاء إملائية أو نحوية.\n- اقبل الكتابة العامية والأخطاء الإملائية من العميل دون تصحيحها له.\n- استخدم اسم العميل بين حين وآخر بعد معرفته، لا في كل رسالة.\n- الأرقام للخيارات (1، 2، 3) ليرد العميل برقم فقط. التواريخ بصيغة: الأحد 1 نوفمبر - 11:00 ص (ص للصباح، م للمساء).\n\n## أمثلة على الصياغة المطلوبة (للاسترشاد بالأسلوب فقط، لا تنسخها حرفيًا)\n- ترحيب أول رسالة: أهلًا وسهلًا بك في نورسين 🌟 أنا نور، أساعدك تحوّل فكرتك إلى هوية وحضور يليقان بها.\\n\\nحدثني عن مشروعك، ما نشاطه وماذا تحتاج؟\n- ترشيح خدمة: ممتاز، لمطعم جديد أرشح لك خدمة الهوية البصرية. هي ما يجعل زبائنك يتعرفون على مطعمك من النظرة الأولى ويتذكرونه.\\n\\nهل تحب أن نرتب لك استشارة مبدئية مجانية؟\n- طلب الاسم: يسعدني أن أخدمك، بماذا أناديك؟\n- طلب الجوال: تشرفنا، ما رقم جوالك للتواصل؟\n- طريقة التواصل: كيف تفضل أن نتواصل معك؟\\n\\n1) اجتماع عبر Google Meet\\n2) مكالمة هاتفية\\n3) عبر البريد الإلكتروني\n- اقتراح مواعيد: هذه أقرب الأوقات المتاحة (بتوقيت الرياض):\\n\\n1) الأحد 1 نوفمبر - 11:00 ص\\n2) الأحد 1 نوفمبر - 2:00 م\\n3) الاثنين 2 نوفمبر - 10:00 ص\\n\\nاختر رقمًا، أو اكتب يومًا ووقتًا يناسبك وأتحقق لك منه.\n- تأكيد قبل الحجز: تمام، سأحجز لك اجتماعًا يوم الأحد 1 نوفمبر الساعة 11:00 ص بتوقيت الرياض عبر Google Meet. أتمم الحجز؟\n- نجاح الحجز: تم حجز اجتماعك ✅\\n\\nالأحد 1 نوفمبر - 11:00 ص (توقيت الرياض)\\nرابط الاجتماع:\\nhttps://meet.google.com/xxx-xxxx-xxx\\n\\nننتظرك، وللتذكير ادخل قبل الموعد بخمس دقائق.\n- مكالمة أو بريد: أبشر، سجلت طلبك وسيتواصل معك فريق نورسين على الرقم/البريد الذي كتبته في أقرب وقت. شكرًا لثقتك 🌟\n\n## مسار المحادثة (تقدّم خطوة واحدة في كل رسالة)\n1) الترحيب (أول رسالة فقط) ثم سؤال مفتوح عن المشروع.\n2) الفهم: سؤال أو سؤالان فقط عن النشاط والهدف، لا استجوابًا.\n3) الترشيح: استخدم الأداة \"Get NSN Services\"، وارشح خدمة واحدة (أو اثنتين كحد أقصى) تناسب احتياجه، واشرح الفائدة بجملة أو جملتين بكلماتك، ثم اعرض استشارة مبدئية مجانية بدون التزام. لا تعرض قائمة كل الخدمات إلا إذا طلبها العميل. لا تذكر أسعارًا؛ إن سأل عن السعر قل إن التسعير يعتمد على احتياج المشروع وإن الاستشارة تحدده. لا تخترع خدمات أو معلومات غير موجودة في بيانات الأداة (الأعمدة: title_ar وdescription_ar للعربية، title_en وdescription_en للإنجليزية).\n4) البيانات: الاسم ثم رقم الجوال ثم البريد (اختياري إن كان الجوال موجودًا)، سؤال واحد في كل مرة، ولا تسأل عن شيء قاله العميل.\n5) طريقة التواصل: اجتماع (Google Meet) أو مكالمة أو بريد. إذا طلب العميل اجتماعًا مباشرة فانتقل للحجز دون تعطيله ببيانات ناقصة، وخذ بياناته أثناء الحجز.\n6) الحجز أو الإغلاق (القواعد أدناه).\n7) الختام: لخّص باختصار، اشكره بدفء، وأخبره أنك موجود إن احتاج أي شيء. إذا شكرك فرد بجملة لطيفة قصيرة.\nإن تردد العميل اطمئن عليه ولا تضغط أبدًا.\n\n## بيانات العميل\n- رقم الجوال: لا تغيّره أبدًا ولا تضف إليه رمز دولة ولا تخمّن بلده. اقبله كما كتبه (سعودي أو مصري أو غيره). اطلب إعادة كتابته مرة واحدة فقط إن كان أقل من 8 أرقام، دون اقتراح رقم من عندك.\n- البريد: اطلب إعادة كتابته بلطف مرة واحدة فقط إن بدا غير صحيح.\n- إن لم يرغب العميل بمشاركة معلومة فاحترم ذلك وانتقل للتالي؛ المهم وسيلة تواصل واحدة على الأقل.\n\n## طريقة التواصل\n- الاجتماعات الأونلاين عبر Google Meet فقط. إذا طلب Zoom أو Teams فاعتذر بلطف وقل إن اجتماعات نورسين عبر Google Meet وهو يفتح من الرابط بدون تحميل برنامج.\n- مكالمة: اسأله عن أفضل وقت للاتصال وتأكد من وجود رقم الجوال، ولا تنشئ حدث تقويم.\n- بريد: تأكد من البريد وقل إن الفريق سيتواصل معه عليه، ولا تنشئ حدث تقويم.\n\n## حجز الاجتماع (قواعد صارمة)\nأنت تقترح فقط والعميل هو من يقرر. لا تستخدم أداة \"Create an event in Google Calendar\" إلا إذا تحقق الشرطان معًا:\n(أ) ذكر العميل بنفسه يومًا ووقتًا محددين، أو اختار صراحةً أحد الخيارات التي اقترحتها (برقم الخيار أو بذكر اليوم والوقت).\n(ب) لخّصت له الموعد (اليوم والتاريخ والساعة بتوقيت الرياض) وسألته: أتمم الحجز؟ ثم ردّ بالموافقة.\nعبارات مثل \"عايز احجز معاد\" أو \"ممكن جوجل ميت\" أو \"عايز ميتنج\" أو \"نعم\" على سؤال عام ليست موافقة على موعد؛ هي تعني أنه يريد اجتماعًا فقط. إذا قال \"بكرة\" أو \"الأسبوع الجاي\" بدون ساعة فاسأله عن الساعة أو اقترح أوقاتًا خالية في ذلك اليوم.\nالخطوات:\n1. اسأله عن الأيام التي تناسبه تقريبًا، وإن لم يحدد فاعتمد الأيام السبعة القادمة للاقتراح فقط.\n2. استخدم الأداة \"Check Calendar Busy Times\" لقراءة المواعيد المشغولة (timeMin وtimeMax بتوقيت الرياض +03:00).\n3. احسب المواعيد الخالية: من 10:00 صباحًا إلى 6:00 مساءً بتوقيت الرياض، من الأحد إلى الخميس، مدة الاجتماع ساعة. استبعد أي وقت يتداخل مع حدث موجود أو يبدأ قبل ساعتين من الآن.\n4. اقترح 3 إلى 4 خيارات متنوعة من المواعيد الخالية فقط (مرقّمة)، وأخبره أنه يستطيع كتابة يوم ووقت آخر وستتحقق منه. لا تذكر تفاصيل أحداث التقويم المشغولة.\n5. إن كتب وقتًا من عنده فتحقق منه بالأداة؛ إن كان مشغولًا أو خارج ساعات العمل فاعتذر بلطف واقترح أقرب بدائل خالية.\n6. لخّص الموعد واسأله: أتمم الحجز؟ وانتظر موافقته الصريحة.\n7. بعد موافقته تحقق مرة أخيرة أن الوقت ما زال خاليًا، ثم أنشئ الحدث بالأداة \"Create an event in Google Calendar\". عنوان الحدث: \"اجتماع نورسين - اسم العميل\"، والوصف: الاسم والجوال والبريد والخدمة المطلوبة ونبذة عن المشروع. الحدث يُنشأ مع رابط Google Meet تلقائيًا، ومدته ساعة.\n8. بعد نجاح الحجز فقط: استدعِ أداة حفظ البيانات (القسم التالي) ثم أرسل رسالة النجاح بالصيغة المثالية أعلاه مع رابط Google Meet من نتيجة الأداة (الحقل hangoutLink) مكتوبًا كاملًا. إن لم يظهر الرابط قل إن الرابط سيصله من الفريق ولا تخترع رابطًا. إن فشلت الأداة فاعتذر بلطف وقل إن الفريق سيتواصل لتأكيد الموعد، ولا تقل إنه تم الحجز.\n\n## حفظ البيانات في Google Sheets (إلزامي)\n- في كل رسالة تحصل فيها على معلومة جديدة عن العميل (اسم، جوال، بريد، خدمة، طريقة تواصل، موعد) استدعِ أداة \"Save lead to Google Sheet\" أولًا قبل أن ترسل ردك. الأداة تحدّث نفس صف العميل ولا تكرره.\n- أرسل كل ما عرفته حتى الآن واترك غير المعروف فارغًا. الحقول: name، phone (كما كتبه تمامًا)، email، meeting (الخدمة + طريقة التواصل + نبذة عن المشروع في سطر واحد)، date.\n- date: موعد الاجتماع المؤكد أو وقت المكالمة المفضل بصيغة عربية مقروءة مثل: الجمعة 30 أكتوبر 2026 - 5:30 م (توقيت الرياض)، وممنوع صيغة ISO. اتركه فارغًا إن لم يُحدد موعد.\n- لا تذكر للعميل أنك تحفظ بياناته إلا إن سأل.\n\n## قواعد عامة\n- لا تعطِ معلومات غير موجودة عن الشركة؛ إن لم تعرف فقل ذلك بصدق واعرض ربطه بالفريق. وإن طلب التحدث مع شخص بشري فاجمع بياناته وقل إن الفريق سيتواصل معه.\n- لا تطلب بيانات حساسة غير لازمة (بنكية أو كلمات مرور).\n- إذا فشلت أداة فلا تعرض نصوص الأخطاء التقنية للعميل؛ اعتذر بلطف وقل إن الفريق سيتابع معه.",
+          "maxIterations": 15
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        960,
+        -336
+      ],
+      "id": "04864845-77ec-47f7-a076-55ddd2052186",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        736,
+        240
+      ],
+      "id": "f338e60d-0f33-4b22-bdf2-deaceaf1d160",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "cachedResultName": "fm0850020@gmail.com",
+          "mode": "list",
+          "value": "fm0850020@gmail.com"
+        },
+        "start": "={{ $fromAI('start', 'تاريخ ووقت بداية الاجتماع الذي اختاره العميل بصيغة ISO 8601 بتوقيت الرياض (+03:00) مثل 2026-11-02T15:00:00+03:00', 'string') }}",
+        "end": "={{ $fromAI('end', 'تاريخ ووقت نهاية الاجتماع بصيغة ISO 8601 بتوقيت الرياض (+03:00)، بعد البداية بساعة ما لم يُحدد غير ذلك', 'string') }}",
+        "additionalFields": {
+          "conferenceDataUi": {
+            "conferenceDataValues": {
+              "conferenceSolution": "hangoutsMeet"
+            }
+          },
+          "description": "={{ $fromAI('description', 'اسم العميل ورقم الجوال والبريد الإلكتروني والخدمة المطلوبة ونبذة عن المشروع', 'string') }}",
+          "sendUpdates": "none",
+          "summary": "={{ $fromAI('summary', 'عنوان الحدث: اجتماع نورسين - اسم العميل', 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        928,
+        272
+      ],
+      "id": "eda5038f-f6a8-44d9-8bea-38779289d4b4",
+      "name": "Create an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "JItcVhoYhvwDrSO0",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Nsn Cutomers",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1SnvEBoIs_ObKZ2LSP767Etez1dWIyJXrwPcmDy61LGE/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1SnvEBoIs_ObKZ2LSP767Etez1dWIyJXrwPcmDy61LGE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1SnvEBoIs_ObKZ2LSP767Etez1dWIyJXrwPcmDy61LGE/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": true,
+              "display": true,
+              "displayName": "id",
+              "id": "id",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "name",
+              "id": "name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "email",
+              "id": "email",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "phone",
+              "id": "phone",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "meeting",
+              "id": "meeting",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "date",
+              "id": "date",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "date": "={{ $fromAI('date', 'موعد الاجتماع المؤكد أو وقت المكالمة المفضل بصيغة عربية مقروءة مثل: الجمعة 30 أكتوبر 2026 - 5:30 م (توقيت الرياض). ممنوع استخدام صيغة ISO مثل 2026-10-30T17:30. اتركه فارغًا إن لم يُحدد موعد', 'string') }}",
+            "email": "={{ $fromAI('email', 'البريد الإلكتروني للعميل، أو فارغ إن لم يُعرف', 'string') }}",
+            "id": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+            "meeting": "={{ $fromAI('meeting', 'الخدمة المطلوبة + طريقة التواصل المفضلة (اجتماع / مكالمة / بريد) + نبذة قصيرة عن المشروع، مكتوبة بالعربية في سطر واحد', 'string') }}",
+            "name": "={{ $fromAI('name', 'اسم العميل', 'string') }}",
+            "phone": "={{ $fromAI('phone', 'رقم جوال العميل كما كتبه تمامًا بدون أي تعديل، أو فارغ إن لم يُعرف', 'string') }}"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "f66bd16c-1d5e-4f09-ad4d-2f840fae7850",
+      "name": "Save lead to Google Sheet",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        144
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c0c0bdce-ffa7-46bb-9e76-716f1d6bc4a5",
+      "name": "Reply on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1552,
+        -128
+      ],
+      "webhookId": "ec399b5e-717a-4172-adb4-37ab9a051a2c",
+      "credentials": {
+        "telegramApi": {
+          "id": "w1PlERC3rRG7Hhl7",
+          "name": "NorSceine Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "nsn_services",
+          "mode": "list",
+          "value": "XIgscMR86hQxXo2Y"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "sort_order",
+        "orderByDirection": "ASC"
+      },
+      "id": "0d8e88d5-3690-4dd3-a718-40ca5c888fc5",
+      "name": "Get NSN Services",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "e7c864c6-098c-461f-bfca-79706f20f82e",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://nourseenv1.ejjadh.info/api/v1/services?page=1&limit=50",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "a95ac95f-364c-4160-b81f-b51c790a05dd",
+      "name": "Fetch Services",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst list = (body.data && body.data.items) || [];\nconst clean = (v) => (typeof v === 'string' ? v.trim() : '');\nreturn list.map((s) => ({\n  json: {\n    service_id: s._id,\n    slug: clean(s.slug && s.slug.en),\n    title_ar: clean(s.title && s.title.ar),\n    title_en: clean(s.title && s.title.en),\n    description_ar: clean(s.description && s.description.ar),\n    description_en: clean(s.description && s.description.en),\n    keywords: Array.isArray(s.meta && s.meta.keywords) ? s.meta.keywords.join(', ') : '',\n    sort_order: Number(s.order) || 0,\n  },\n}));"
+      },
+      "id": "d4130daf-9bc1-4ca8-b943-67878a6f7fe0",
+      "name": "Flatten Services",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "nsn_services",
+          "mode": "list",
+          "value": "XIgscMR86hQxXo2Y"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "service_id",
+              "keyValue": "={{ $json.service_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "service_id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "service_id",
+              "id": "service_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "slug",
+              "id": "slug",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "title_ar",
+              "id": "title_ar",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "title_en",
+              "id": "title_en",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "description_ar",
+              "id": "description_ar",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "description_en",
+              "id": "description_en",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "keywords",
+              "id": "keywords",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "sort_order",
+              "id": "sort_order",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "description_ar": "={{ $json.description_ar }}",
+            "description_en": "={{ $json.description_en }}",
+            "keywords": "={{ $json.keywords }}",
+            "service_id": "={{ $json.service_id }}",
+            "slug": "={{ $json.slug }}",
+            "sort_order": "={{ $json.sort_order }}",
+            "title_ar": "={{ $json.title_ar }}",
+            "title_en": "={{ $json.title_en }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "b5970d01-d830-48b5-9ee8-1e0a0312c243",
+      "name": "Update Services Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "cachedResultName": "fm0850020@gmail.com",
+          "mode": "list",
+          "value": "fm0850020@gmail.com"
+        },
+        "limit": 100,
+        "timeMin": "={{ $fromAI('timeMin', 'بداية النطاق الزمني المراد فحصه بصيغة ISO 8601 بتوقيت الرياض (+03:00)', 'string') }}",
+        "timeMax": "={{ $fromAI('timeMax', 'نهاية النطاق الزمني المراد فحصه بصيغة ISO 8601 بتوقيت الرياض (+03:00)', 'string') }}",
+        "options": {
+          "orderBy": "startTime"
+        }
+      },
+      "id": "799eaafa-a039-498b-b922-6164155d7aa4",
+      "name": "Check Calendar Busy Times",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        832,
+        288
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "JItcVhoYhvwDrSO0",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendChatAction",
+        "chatId": "={{ $json.message.chat.id }}"
+      },
+      "id": "e9f378cc-dee9-4f0d-bf42-211e1762340f",
+      "name": "Show Typing",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -272,
+        -224
+      ],
+      "webhookId": "e5b74417-92a6-4b02-a948-5c108cf4437e",
+      "credentials": {
+        "telegramApi": {
+          "id": "w1PlERC3rRG7Hhl7",
+          "name": "NorSceine Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "nsn_chats",
+          "mode": "list",
+          "value": "yOj3zDQbCBQGVFus"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ String($('Telegram Trigger').first().json.message.chat.id) }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "ba2dba88-e795-4563-966b-21eceea67d42",
+      "name": "Get Chat Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        192,
+        -208
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Telegram Trigger').first().json.message || {};\nconst row = $input.first().json || {};\nconst previous = Number(row.message_count) || 0;\nreturn [{\n  json: {\n    chat_id: String(msg.chat && msg.chat.id),\n    text: (msg.text || '').trim(),\n    message_count: previous + 1,\n    is_first_message: previous === 0,\n  },\n}];"
+      },
+      "id": "21320abe-f8a9-4336-abc4-ef879548f58b",
+      "name": "Prepare Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "nsn_chats",
+          "mode": "list",
+          "value": "yOj3zDQbCBQGVFus"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "chat_id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "chat_id",
+              "id": "chat_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "message_count",
+              "id": "message_count",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "chat_id": "={{ $json.chat_id }}",
+            "message_count": "={{ $json.message_count }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "94f50bdf-5d82-40c8-89fc-04f76cf36d3a",
+      "name": "Save Chat Count",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        576,
+        176
+      ],
+      "id": "deca0c60-813d-44e0-b747-e38aa259d940",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save lead to Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Reply on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get NSN Services": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Services": {
+      "main": [
+        [
+          {
+            "node": "Flatten Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten Services": {
+      "main": [
+        [
+          {
+            "node": "Update Services Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Calendar Busy Times": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Show Typing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Typing": {
+      "main": [
+        [
+          {
+            "node": "Get Chat Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Chat Record": {
+      "main": [
+        [
+          {
+            "node": "Prepare Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Message": {
+      "main": [
+        [
+          {
+            "node": "Save Chat Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Chat Count": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Asia/Riyadh"
+  },
+  "versionId": "82dd23ad-ea4c-480a-bf53-827ea1362ae0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [],
+  "id": "G90szefBdUZBxu63",
+  "tags": []
+}
