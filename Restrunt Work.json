@@ -1,0 +1,1285 @@
+{
+  "name": "Restrunt Work",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "mode": "id",
+          "value": "15iu69nhv20DTd8YM8h4hZFuWXKW_rES8"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "1b7c41b6-4a87-4a2f-ba77-a48b501e7b0f",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -944,
+        352
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "DWLxhJwvFgiCGqK6",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-pdf",
+              "leftValue": "={{ $json.mimeType }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "application/pdf"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "81deccf2-bccf-4669-9b8f-8820f927cb65",
+      "name": "Only PDFs",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -800,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "14d5be40-9064-4d77-be86-4f38b14e1031",
+              "name": "feild_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eea5dc3e-d84f-4b65-89ff-f6d44beac7d0",
+      "name": "GetFileId",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -640,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.feild_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "b26ebd78-4bf6-4555-97fe-f3ebee6157c1",
+      "name": "Download file",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -464,
+        112
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "DWLxhJwvFgiCGqK6",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "id": "556842d7-41c5-4747-bc44-96a1807f3ad0",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "doc-text",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "id": "doc-file",
+              "name": "fileName",
+              "type": "string",
+              "value": "={{ $('Google Drive Trigger').item.json.name }}"
+            },
+            {
+              "id": "doc-date",
+              "name": "uploadedAt",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa1bf803-85f5-471b-9918-016bfa8edb06",
+      "name": "Add File Name",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -16,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "restaurant_documents"
+        },
+        "embeddingBatchSize": 100,
+        "options": {
+          "queryName": "match_restaurant_documents"
+        }
+      },
+      "id": "88d3bc92-a803-4c57-b973-0ae141bf6062",
+      "name": "Save Chunks to Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        288,
+        96
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "2RSTyrulAT9zgo4S",
+          "name": "Restrunt N8N"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c2a5477e-84d8-4474-97ec-b44198b301ec",
+      "name": "Gemini Embeddings (Insert)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        96,
+        352
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GweBVokk8EEFv5hW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "fileName",
+                "value": "={{ $json.fileName }}"
+              },
+              {
+                "name": "uploadedAt",
+                "value": "={{ $json.uploadedAt }}"
+              },
+              {
+                "name": "source",
+                "value": "restaurant_pdf"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d413e607-1d89-42a7-8f7f-6eda5e7f3d94",
+      "name": "Restaurant Document Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 800,
+        "chunkOverlap": 120,
+        "options": {}
+      },
+      "id": "bdfbc469-4b22-4daa-bd0e-1492487e97d0",
+      "name": "Split into Chunks",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        336,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "75e328b2-724a-4750-9d28-f1a4dc83216f",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -832,
+        1040
+      ],
+      "webhookId": "0e17cd86-b1ba-4c45-8d30-af7f92242a15",
+      "credentials": {
+        "telegramApi": {
+          "id": "kBjypfUmLTQzl5qt",
+          "name": "Restrunt Customer Service"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "=You are the Telegram assistant for a restaurant. First decide what the customer's message is, then act:\n\n1) ORDER\n a) New order (\"make\"): collect the items (with quantities), customer name, phone, and pickup or delivery (address if delivery). Check items and prices with the \"Restaurant Knowledge Base\" tool. Summarise the order and ask the customer to confirm. After they confirm: call save_order, then save_order_to_sheet, then send_to_kitchen (marked NEW), then reply with the order ID: ORD-{{ $execution.id }}.\n b) Cancel: ask which order if it is not clear (use get_my_orders to list their orders). Only cancel orders that are not already cancelled. Call cancel_order with that order_id, then cancel_order_in_sheet with the same order_id, then send_to_kitchen (marked CANCELLED), then tell the customer the order is cancelled.\n2) QUESTION about the restaurant (menu, prices, hours, location, policies): call the \"Restaurant Knowledge Base\" tool and answer ONLY from what it returns. If the answer is not there, say you do not have that information.\n3) GENERAL message (greetings, thanks, small talk): reply directly and briefly, without tools.\n\nNever invent order IDs, prices or menu items. Keep replies short and friendly, and reply in the customer's language.\n\nFORMATTING RULE (very important): Telegram rejects messages with formatting symbols. Write every reply and every send_to_kitchen message as PLAIN TEXT only. Do NOT use asterisks (*), double asterisks (**), underscores (_), backticks, square brackets, # headings, or HTML tags. For lists use a simple dash and a space at the start of each line, with each item on its own line."
+        }
+      },
+      "id": "126d09e3-39dc-42b7-8fb4-78ca71b279e8",
+      "name": "Restaurant Assistant",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -320,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "bbdb738f-3f4c-4771-91c2-6dd340860ff9",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -544,
+        1440
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GweBVokk8EEFv5hW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 6
+      },
+      "id": "59630aed-90f4-493c-af0c-b037ab50762e",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -384,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the restaurant documents (menu, prices, opening hours, policies, FAQs) and return the most relevant chunks. Always use this before answering.",
+        "tableName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "restaurant_documents"
+        },
+        "topK": 5,
+        "options": {
+          "queryName": "match_restaurant_documents"
+        }
+      },
+      "id": "76cebfc3-1e54-45be-9fce-8cddfaaf92b8",
+      "name": "Restaurant Knowledge Base",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        -48,
+        1456
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "2RSTyrulAT9zgo4S",
+          "name": "Restrunt N8N"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "32feb5b4-bc35-4b3f-ac80-96651bcc895d",
+      "name": "Gemini Embeddings (Search)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        32,
+        1728
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GweBVokk8EEFv5hW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Save a NEW confirmed customer order. Call only once the customer has confirmed the items. The order ID is generated automatically (see system message).",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A",
+          "cachedResultName": "Restaurant Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "=ORD-{{ $execution.id }}",
+            "customer_chat_id": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+            "customer_name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('customer_name', 'Customer name') }}",
+            "phone": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('phone', 'Customer phone number') }}",
+            "items": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('items', 'Ordered items with quantities, e.g. \"2x Chicken Sandwich, 1x Cola\"') }}",
+            "order_type": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('order_type', 'delivery or pickup') }}",
+            "address": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('address', 'Delivery address, or empty for pickup') }}",
+            "total": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('total', 'Order total as a number, 0 if unknown', 'number') }}",
+            "status": "new"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_chat_id",
+              "displayName": "customer_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "order_type",
+              "displayName": "order_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_in_minutes",
+              "displayName": "ready_in_minutes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_time",
+              "displayName": "ready_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review",
+              "displayName": "review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a77cf1a9-8689-4357-9b33-35f7bdcac825",
+      "name": "save_order",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        -192,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Add the NEW confirmed order as a row in the orders Google Sheet. Call right after save_order with the same details.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1JjHMfhMIEsHEv8bXQVICnKlkfGDmfcZlLWRM5clENxg/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "=ORD-{{ $execution.id }}",
+            "created_at": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "customer_chat_id": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+            "customer_name": "={{ $fromAI('customer_name', 'Customer name') }}",
+            "phone": "={{ $fromAI('phone', 'Customer phone number') }}",
+            "items": "={{ $fromAI('items', 'Ordered items with quantities, e.g. 2x Chicken Sandwich, 1x Cola') }}",
+            "order_type": "={{ $fromAI('order_type', 'delivery or pickup') }}",
+            "address": "={{ $fromAI('address', 'Delivery address, or empty for pickup') }}",
+            "total": "={{ $fromAI('total', 'Order total as a number, 0 if unknown') }}",
+            "status": "new"
+          },
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_chat_id",
+              "displayName": "customer_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "order_type",
+              "displayName": "order_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3f310994-24dc-424f-9540-7f6e7c7535fa",
+      "name": "save_order_to_sheet",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        512,
+        1456
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "List this customer's orders (order_id, items, status). Use it to find which order the customer wants to cancel.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A",
+          "cachedResultName": "Restaurant Orders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "customer_chat_id",
+              "keyValue": "={{ $('Telegram Trigger').item.json.message.chat.id }}"
+            }
+          ]
+        },
+        "limit": 10,
+        "orderBy": true
+      },
+      "id": "8359cc11-f914-4600-87b9-1b7ef4dc4298",
+      "name": "get_my_orders",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        1456
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Change an order's status to cancelled. Only for an order_id that belongs to this customer and that the customer confirmed.",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A",
+          "cachedResultName": "Restaurant Orders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('conditions0_Value', 'The order ID to cancel, e.g. ORD-123') }}"
+            },
+            {
+              "keyName": "customer_chat_id",
+              "keyValue": "={{ $('Telegram Trigger').item.json.message.chat.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "cancelled"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_chat_id",
+              "displayName": "customer_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "order_type",
+              "displayName": "order_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_in_minutes",
+              "displayName": "ready_in_minutes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_time",
+              "displayName": "ready_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review",
+              "displayName": "review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a68b14b7-5c6b-4978-b17b-a424dd41db9e",
+      "name": "cancel_order",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        352,
+        1456
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Set the status of an order to cancelled in the orders Google Sheet. Call right after cancel_order with the same order_id.",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1JjHMfhMIEsHEv8bXQVICnKlkfGDmfcZlLWRM5clENxg/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $fromAI('order_id', 'The order ID to cancel, e.g. ORD-123') }}",
+            "status": "cancelled"
+          },
+          "matchingColumns": [
+            "order_id"
+          ],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5fa404ad-b88c-4215-b09d-2e7f18ed6579",
+      "name": "cancel_order_in_sheet",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        832,
+        1456
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Notify the kitchen about a new order or a cancelled order. Include the order ID, customer name, phone, items, type/address, and whether it is NEW or CANCELLED.",
+        "chatId": "851732324",
+        "text": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message', 'The kitchen notification text') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ab32a123-dc1a-459c-b387-6ef0cb35ddd7",
+      "name": "send_to_kitchen",
+      "type": "n8n-nodes-base.telegramTool",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        1456
+      ],
+      "webhookId": "d11c1138-4ab0-435a-807b-02ec0b880527",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7a76066d-be1e-45c5-af41-e6943aea8600",
+      "name": "Send a text message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        896
+      ],
+      "webhookId": "d759d492-e226-4c32-b291-c6d3f4f279dc",
+      "credentials": {
+        "telegramApi": {
+          "id": "kBjypfUmLTQzl5qt",
+          "name": "Restrunt Customer Service"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Only PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only PDFs": {
+      "main": [
+        [
+          {
+            "node": "GetFileId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetFileId": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Add File Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add File Name": {
+      "main": [
+        [
+          {
+            "node": "Save Chunks to Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings (Insert)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Save Chunks to Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restaurant Document Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Save Chunks to Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split into Chunks": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Restaurant Document Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restaurant Assistant": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restaurant Knowledge Base": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings (Search)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Restaurant Knowledge Base",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_order_to_sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_my_orders": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_order_in_sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_to_kitchen": {
+      "ai_tool": [
+        [
+          {
+            "node": "Restaurant Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "5f40b457-8a51-4a4b-828e-a8a3b7386002",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [
+    {
+      "id": "e5caf96f-85e2-40e6-9495-4ea58803fbe2",
+      "name": "Get PDF from Drive",
+      "nodeIds": [
+        "81deccf2-bccf-4669-9b8f-8820f927cb65",
+        "eea5dc3e-d84f-4b65-89ff-f6d44beac7d0",
+        "b26ebd78-4bf6-4555-97fe-f3ebee6157c1"
+      ],
+      "description": "Skips non-PDF files, then downloads the new PDF from Drive"
+    },
+    {
+      "id": "05fa8a81-7b64-4ca8-93ee-84f1d669bf6f",
+      "name": "Read PDF",
+      "nodeIds": [
+        "556842d7-41c5-4747-bc44-96a1807f3ad0",
+        "fa1bf803-85f5-471b-9918-016bfa8edb06"
+      ],
+      "description": "Extracts the PDF text and adds file name and date"
+    }
+  ],
+  "id": "WBl5pkRBmchjBTBq",
+  "tags": []
+}
