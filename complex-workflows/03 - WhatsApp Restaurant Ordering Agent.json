@@ -1,0 +1,576 @@
+{
+  "name": "WhatsApp Restaurant Ordering Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WhatsApp ordering agent (Evolution API)\nPoint the Evolution `messages.upsert` webhook here.\n\n1. Set `evolutionUrl` in Config\n2. Create a Header Auth credential named `apikey` for Evolution and select it on `Send WhatsApp Reply`\n3. Data tables `menu` (item, price, available) and `orders` (orderId, phone, items, total, address, status)\n4. Connect OpenAI and Telegram",
+        "width": 460,
+        "height": 320
+      },
+      "id": "7d84b825-dd62-528a-9a36-33d4eebd677e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-orders",
+        "options": {}
+      },
+      "id": "e3a7dcab-bd83-5b6a-88e0-ba109ae609e9",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "1ded4749-6670-5fc5-952f-af42c210d510"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "54169118-0085-5d2f-a4b4-5397166a503e",
+              "name": "evolutionUrl",
+              "type": "string",
+              "value": "https://YOUR_EVOLUTION_HOST"
+            },
+            {
+              "id": "d1335f2e-d452-5dc1-a458-bfb505eabef7",
+              "name": "instance",
+              "type": "string",
+              "value": "={{ $json.body.instance }}"
+            },
+            {
+              "id": "f4b9fbcf-ef97-552c-9146-1383cf24c071",
+              "name": "phone",
+              "type": "string",
+              "value": "={{ $json.body.data?.key?.remoteJid || '' }}"
+            },
+            {
+              "id": "60d065f2-da70-5377-a570-11c8c02ee349",
+              "name": "fromMe",
+              "type": "boolean",
+              "value": "={{ $json.body.data?.key?.fromMe === true }}"
+            },
+            {
+              "id": "b18ddedd-65a4-5860-9282-55dae80fdbd4",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.body.data?.message?.conversation || $json.body.data?.message?.extendedTextMessage?.text || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b7322eb-9ba3-59e8-a89b-6f56f1beeb53",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7cb5edd0-5f06-54b8-8caf-c05d274c99ea",
+              "leftValue": "={{ !$json.fromMe && $json.text.trim() !== '' && $json.phone.endsWith('@s.whatsapp.net') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6ca3a3ac-27a9-5f3a-928b-2951d14e651f",
+      "name": "Customer Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1fb5c654-6387-51ce-826d-60b2c7293a7c",
+      "name": "Ignore",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "menu"
+        },
+        "returnAll": true
+      },
+      "id": "46663f56-a2ef-568e-9762-ba7dbe32f106",
+      "name": "Load Menu",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        280
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const menu = $input.all().map(i => i.json).filter(m => m.item && String(m.available) !== 'false');\nreturn [{ json: { menuText: menu.map(m => `- ${m.item}: ${m.price}`).join('\\n') || '(menu is empty)', menu } }];"
+      },
+      "id": "6f915d81-bf52-5478-a1dc-480e96ee4c74",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Config').first().json.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You take food orders for a restaurant on WhatsApp. Reply in the customer's language, briefly.\nOnly offer items from this menu:\n{{ $json.menuText }}\n\nCollect items with quantities and a delivery address, repeat the order back, and ask for confirmation.\nSet confirmed to true only after the customer clearly confirms a complete order. Never invent items or prices; do not state a total, the system calculates it.",
+          "maxIterations": 5
+        }
+      },
+      "id": "fc115aac-fdce-5dbc-8f9f-5cb08ec55e94",
+      "name": "Order Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1100,
+        280
+      ],
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "4166a1d2-f206-582d-9e54-0e0c00440463",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1000,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Config').first().json.phone }}",
+        "contextWindowLength": 20
+      },
+      "id": "1df9a7e9-352f-5676-b9a6-6e847c61ba80",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1140,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"reply\": {\n      \"type\": \"string\"\n    },\n    \"confirmed\": {\n      \"type\": \"boolean\"\n    },\n    \"address\": {\n      \"type\": \"string\"\n    },\n    \"items\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"item\": {\n            \"type\": \"string\"\n          },\n          \"quantity\": {\n            \"type\": \"number\"\n          }\n        },\n        \"required\": [\n          \"item\",\n          \"quantity\"\n        ]\n      }\n    }\n  },\n  \"required\": [\n    \"reply\",\n    \"confirmed\",\n    \"items\"\n  ]\n}"
+      },
+      "id": "8b75af93-8173-5909-91e3-a12710b225a1",
+      "name": "Reply Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1300,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = $input.first().json.output;\nconst menu = $('Build Context').first().json.menu;\nconst phone = $('Config').first().json.phone;\nconst lines = [];\nconst unknown = [];\nlet total = 0;\nfor (const { item, quantity } of out.items || []) {\n  const match = menu.find(m => m.item.toLowerCase() === String(item).toLowerCase());\n  const qty = Math.floor(Number(quantity));\n  if (!match || !(qty > 0 && qty <= 50)) { unknown.push(item); continue; }\n  total += Number(match.price) * qty;\n  lines.push(`${qty} x ${match.item}`);\n}\nconst valid = out.confirmed === true && lines.length > 0 && !unknown.length && !!out.address;\nconst orderId = `ORD-${Date.now()}`;\nlet reply = out.reply;\nif (valid) reply += `\\n\\nOrder ${orderId}\\n${lines.join('\\n')}\\nTotal: ${total}`;\nelse if (out.confirmed) reply = 'I could not place the order yet. Please check the item names, quantities and your address.';\nreturn [{ json: { valid, orderId, phone, items: lines.join(', '), total, address: out.address || '', reply } }];"
+      },
+      "id": "26e2f1e9-752e-5504-b02f-9131dcf96a2e",
+      "name": "Price Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2395b0b3-c589-550d-b5f4-e76438c953a7",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d4378353-98fd-50e5-ad2e-3ced3328f8c2",
+      "name": "Order Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1700,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "orderId": "={{ $json.orderId }}",
+            "phone": "={{ $json.phone }}",
+            "items": "={{ $json.items }}",
+            "total": "={{ $json.total }}",
+            "address": "={{ $json.address }}",
+            "status": "new"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "orderId",
+              "displayName": "orderId",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "7e3a25ea-2937-5ab4-998b-6ea78492d212",
+      "name": "Save Order",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_KITCHEN_CHAT_ID",
+        "text": "=New order {{ $('Price Order').first().json.orderId }}\n{{ $('Price Order').first().json.items }}\nTotal: {{ $('Price Order').first().json.total }}\nAddress: {{ $('Price Order').first().json.address }}\nPhone: {{ $('Price Order').first().json.phone.split('@')[0] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2e6ea9f6-9b7a-5095-ba8a-753ebf0aa27d",
+      "name": "Notify Kitchen",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2140,
+        140
+      ],
+      "webhookId": "56ff6bd4-fba9-5f65-9ae0-57c6c860147c"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.evolutionUrl }}/message/sendText/{{ $('Config').first().json.instance }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config').first().json.phone, text: $('Price Order').first().json.reply }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "7d165d24-4ead-5181-b4f8-bfc53ae2b10f",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2360,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Customer Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Text?": {
+      "main": [
+        [
+          {
+            "node": "Load Menu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Menu": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Agent": {
+      "main": [
+        [
+          {
+            "node": "Price Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Price Order": {
+      "main": [
+        [
+          {
+            "node": "Order Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Ready?": {
+      "main": [
+        [
+          {
+            "node": "Save Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Order": {
+      "main": [
+        [
+          {
+            "node": "Notify Kitchen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Kitchen": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
