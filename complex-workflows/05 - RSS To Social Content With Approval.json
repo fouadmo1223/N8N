@@ -1,0 +1,552 @@
+{
+  "name": "RSS To Social Content With Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Content pipeline\nPicks fresh articles from RSS, drafts a post with AI, and publishes to a Telegram channel only after approval.\n\n1. Edit the feeds in `Feed List`\n2. Connect OpenAI, Telegram, Google Sheets\n3. Set approval chat ID, `YOUR_CHANNEL_ID` and spreadsheet ID\n4. Sheet tab `Posts` headers: date, title, link, status, post",
+        "width": 460,
+        "height": 320
+      },
+      "id": "598e1b62-fabc-56d0-aece-a13b23147ca6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "0e0ff959-1ae0-5b1c-b783-f9fae74b61cd",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  'https://blog.n8n.io/rss/',\n  'https://react.dev/rss.xml',\n  'https://nextjs.org/feed.xml',\n].map(feed => ({ json: { feed } }));"
+      },
+      "id": "fc5934d0-04d5-5ae4-84e0-e9bf091fef1c",
+      "name": "Feed List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.feed }}",
+        "options": {}
+      },
+      "id": "a905dc17-018a-58e2-b1ce-936d3f1fa47b",
+      "name": "Read Feeds",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cutoff = Date.now() - 72 * 3600 * 1000;\nreturn $input.all()\n  .filter(i => i.json.link && new Date(i.json.isoDate || i.json.pubDate).getTime() > cutoff)\n  .sort((a, b) => new Date(b.json.isoDate || b.json.pubDate) - new Date(a.json.isoDate || a.json.pubDate))\n  .map(i => ({ json: { title: i.json.title, link: i.json.link, snippet: (i.json.contentSnippet || '').slice(0, 3000) } }));"
+      },
+      "id": "b538276b-b38d-5829-be4c-25be01a4ff5b",
+      "name": "Recent Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.link }}",
+        "options": {}
+      },
+      "id": "3173d244-6515-5fe9-9b9b-bc6f85e3682d",
+      "name": "Skip Already Seen",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 3
+      },
+      "id": "ca8b6d8d-8060-5b7b-bd29-969c9fa5c547",
+      "name": "Top 3",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "8b6bde24-ff50-5059-9de6-a76b2fcc1fc2",
+      "name": "Loop Articles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a social media post (max 600 characters) about this article for web developers. Plain text, one clear takeaway, at most 3 hashtags. Use only facts given below. Do not include the link.\n\nTitle: {{ $json.title }}\n\n{{ $json.snippet }}",
+        "batching": {}
+      },
+      "id": "143e4fd1-5c84-58bd-9d62-9cc62d15784a",
+      "name": "Write Post",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1560,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "id": "76abfe71-12e9-595a-a03a-6b51787c9e11",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1560,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": "=Draft post:\n\n{{ $json.text }}\n\n{{ $('Loop Articles').first().json.link }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Publish",
+            "disapproveLabel": "Skip"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 12,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "609cb8f5-2567-50d3-a71f-c4fb8fb9f7d1",
+      "name": "Approve Post",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        320
+      ],
+      "webhookId": "236fb8f5-c1f6-5744-b1fc-ed2d6184c2b7"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2342b3a0-5a7f-5b27-ae3c-128a393f1f90",
+              "leftValue": "={{ $json.data?.approved === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a2660157-7b2f-5977-886d-d12872793200",
+      "name": "Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHANNEL_ID",
+        "text": "={{ $('Write Post').first().json.text }}\n\n{{ $('Loop Articles').first().json.link }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "554f696f-acee-5e27-8847-74e4b3dd3e13",
+      "name": "Publish To Channel",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2360,
+        200
+      ],
+      "webhookId": "8b7f7809-ced2-5b2d-bb78-7e6f6d55c026"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6509ea83-b5f2-5805-a26e-abe704ed726c",
+              "name": "date",
+              "type": "string",
+              "value": "={{ $now.toISODate() }}"
+            },
+            {
+              "id": "14998cd3-b47f-5166-886b-3d3749acf584",
+              "name": "title",
+              "type": "string",
+              "value": "={{ $('Loop Articles').first().json.title }}"
+            },
+            {
+              "id": "3c2bb271-e505-5a6b-88ec-62da5c67556d",
+              "name": "link",
+              "type": "string",
+              "value": "={{ $('Loop Articles').first().json.link }}"
+            },
+            {
+              "id": "efdff38c-46f2-57ce-82a1-790bb2bb9f68",
+              "name": "status",
+              "type": "string",
+              "value": "published"
+            },
+            {
+              "id": "3b8c92b8-b54a-59dc-9358-4e7360d6eb36",
+              "name": "post",
+              "type": "string",
+              "value": "={{ $('Write Post').first().json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "47286fad-b3d1-5f95-a067-f516ba4110e6",
+      "name": "Mark Published",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2580,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6509ea83-b5f2-5805-a26e-abe704ed726c",
+              "name": "date",
+              "type": "string",
+              "value": "={{ $now.toISODate() }}"
+            },
+            {
+              "id": "14998cd3-b47f-5166-886b-3d3749acf584",
+              "name": "title",
+              "type": "string",
+              "value": "={{ $('Loop Articles').first().json.title }}"
+            },
+            {
+              "id": "3c2bb271-e505-5a6b-88ec-62da5c67556d",
+              "name": "link",
+              "type": "string",
+              "value": "={{ $('Loop Articles').first().json.link }}"
+            },
+            {
+              "id": "8f270ac3-bf4d-5c39-ae40-8372e87a75cf",
+              "name": "status",
+              "type": "string",
+              "value": "skipped"
+            },
+            {
+              "id": "3b8c92b8-b54a-59dc-9358-4e7360d6eb36",
+              "name": "post",
+              "type": "string",
+              "value": "={{ $('Write Post').first().json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "416b3895-f44c-5358-8a65-3406633c6d46",
+      "name": "Mark Skipped",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2360,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Posts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "645c125f-6977-5baf-bb54-74600cb5ac40",
+      "name": "Log Result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2800,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Post",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Feed List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed List": {
+      "main": [
+        [
+          {
+            "node": "Read Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Feeds": {
+      "main": [
+        [
+          {
+            "node": "Recent Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent Only": {
+      "main": [
+        [
+          {
+            "node": "Skip Already Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Already Seen": {
+      "main": [
+        [
+          {
+            "node": "Top 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top 3": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Articles": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Write Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Post": {
+      "main": [
+        [
+          {
+            "node": "Approve Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve Post": {
+      "main": [
+        [
+          {
+            "node": "Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish?": {
+      "main": [
+        [
+          {
+            "node": "Publish To Channel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish To Channel": {
+      "main": [
+        [
+          {
+            "node": "Mark Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Published": {
+      "main": [
+        [
+          {
+            "node": "Log Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Skipped": {
+      "main": [
+        [
+          {
+            "node": "Log Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
