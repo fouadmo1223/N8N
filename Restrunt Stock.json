@@ -1,0 +1,2167 @@
+{
+  "name": "Restrunt Stock",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "255eb926-69a9-4108-b8af-db72ff1f9eb3",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "71538fae-30ca-4bfd-84a4-a9de1166d3e8",
+      "credentials": {
+        "telegramApi": {
+          "id": "XX9Jkd08e1qAXZzf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse every line: \"<item name> <quantity> [unit]\"  e.g. \"Burger 20 KG\" or \"Bread 5\"\nconst results = [];\nfor (const item of $input.all()) {\n  const text = (item.json.message && item.json.message.text) || '';\n  for (const line of text.split(/\\r?\\n/)) {\n    const parts = line.trim().split(/\\s+/).filter(Boolean);\n    if (parts.length < 2) continue;\n    // find the last token that is a number\n    let qi = -1;\n    for (let i = parts.length - 1; i >= 1; i--) {\n      if (!isNaN(parseFloat(parts[i])) && isFinite(parts[i])) { qi = i; break; }\n    }\n    if (qi < 1) continue;\n    const name = parts.slice(0, qi).join(' ');\n    const quantity = parseFloat(parts[qi]);\n    const unit = parts.slice(qi + 1).join(' ');\n    results.push({ json: { Item_Name: name, Item_Quantity: quantity, Item_Unit: unit } });\n  }\n}\nreturn results;"
+      },
+      "id": "67e9f06a-f8f5-48a0-9d56-d2f3c367b560",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc",
+          "mode": "list",
+          "cachedResultName": "Stock"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "3c80a404-8fc0-4850-bec9-4164e06ce508",
+      "name": "Find Current Stock",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Add incoming quantities to current stock; new items get the next ID and a unit (default \"unit\")\nconst rows = $('Find Current Stock').all().map(r => r.json).filter(r => r && r.Item !== undefined && r.Item !== '');\nlet maxId = rows.reduce((m, r) => Math.max(m, Number(r.ID) || 0), 0);\nconst totals = {};\nconst order = [];\nfor (const entry of $('Code in JavaScript').all()) {\n  const name = String(entry.json.Item_Name).trim();\n  const key = name.toLowerCase();\n  const msgUnit = String(entry.json.Item_Unit || '').trim();\n  if (totals[key] === undefined) {\n    const row = rows.find(r => String(r.Item).trim().toLowerCase() === key);\n    let id = row && row.ID !== '' && row.ID !== undefined && row.ID !== null ? row.ID : null;\n    if (id === null) { maxId += 1; id = maxId; }\n    const existingUnit = row ? String(row.Unit || '').trim() : '';\n    totals[key] = {\n      ID: id,\n      Item: row ? row.Item : name,\n      Number: row ? (Number(row.Number) || 0) : 0,\n      Unit: existingUnit || msgUnit || 'unit'\n    };\n    order.push(key);\n  }\n  totals[key].Number += Number(entry.json.Item_Quantity) || 0;\n}\nreturn order.map(k => ({ json: totals[k] }));"
+      },
+      "id": "9ca1766a-e8a6-4e57-b3ec-410221373ba5",
+      "name": "Calculate New Stock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc",
+          "mode": "list",
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Item": "={{ $json.Item }}",
+            "Number": "={{ $json.Number }}",
+            "Unit": "={{ $json.Unit }}"
+          },
+          "matchingColumns": [
+            "Item"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Item",
+              "displayName": "Item",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Number",
+              "displayName": "Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Unit",
+              "displayName": "Unit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d308fc18-8ffe-40bb-9da1-10510b5b75c2",
+      "name": "Update or Add Item",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc",
+          "mode": "list",
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "25b5109f-3959-4cf0-bee9-a2ae45ea5756",
+      "name": "Get row(s) in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1152,
+        0
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").first().json.message.chat.id }}",
+        "text": "=Stock updated. Current stock:\n{{ $(\"Get row(s) in sheet\").all().filter(r => r.json.Item).map(r => (r.json.ID || \"-\") + \". \" + r.json.Item + \": \" + r.json.Number + \" \" + (r.json.Unit || \"unit\")).join(\"\\n\") }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "11081cbd-b792-454d-8f8c-15a9ec2187e6",
+      "name": "Send Stock Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        0
+      ],
+      "executeOnce": true,
+      "webhookId": "b8f6e573-14f9-4bd9-8a44-1e708c3e3291",
+      "credentials": {
+        "telegramApi": {
+          "id": "XX9Jkd08e1qAXZzf",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "851732324",
+        "text": "=🆕 New order {{ $('Build Order').first().json.id }}\n\n👤 Name: {{ $('Build Order').first().json.name }}\n📞 Phone: {{ $('Build Order').first().json.phone }}\n\n🧾 Order:\n{{ $('Build Order').first().json.order }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Done",
+                    "additionalFields": {
+                      "callback_data": "=done:{{ $('Build Order').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancel",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Build Order').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "↩️ Undo",
+                    "additionalFields": {
+                      "callback_data": "=undo:{{ $('Build Order').first().json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        336
+      ],
+      "id": "e41375c2-81be-423c-bcc3-efa923e8ff59",
+      "name": "Send Order to Telegram",
+      "webhookId": "c398eea7-8377-48e8-869b-688d3fd21645",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": true,
+              "display": true,
+              "displayName": "id",
+              "id": "id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "name",
+              "id": "name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "phone",
+              "id": "phone",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "order",
+              "id": "order",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        336
+      ],
+      "id": "ed8b75a6-2406-4eec-b068-6d27c550ac12",
+      "name": "Save Order",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Name/Phone come from page 1, the sandwich quantities from page 2 (menu form).\nconst base = $('On form submission').first().json;\nconst pick = $input.first().json || {};\nconst skip = ['submittedAt', 'formMode'];\nconst lines = [];\nfor (const [k, v] of Object.entries(pick)) {\n  if (skip.includes(k)) continue;\n  const q = Number(v);\n  if (q > 0) lines.push(k + ' ' + q);\n}\nconst id = 'ORD-' + Date.now().toString().slice(-8) + Math.floor(10 + Math.random() * 90);\nconst when = new Date(base.submittedAt || Date.now());\nconst time = when.toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });\nreturn [{ json: {\n  id,\n  name: String(base.Name ?? '').trim(),\n  phone: String(base.Phone ?? '').trim(),\n  order: lines.join('\\n'),\n  time,\n  status: 'Pending'\n} }];"
+      },
+      "id": "912afcfd-4bdd-4132-afbe-959560a02148",
+      "name": "Build Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "53d03b86-292e-4645-adfe-f0d8d2793b2e",
+      "name": "Order Button",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        720
+      ],
+      "webhookId": "45e90783-3610-4f30-b082-6bebcd693abf",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const cq = item.json.callback_query;\n  if (!cq) continue;\n  const [action, ...rest] = String(cq.data || '').split(':');\n  out.push({ json: {\n    action: action.toLowerCase(),\n    id: rest.join(':'),\n    chatId: cq.message.chat.id,\n    messageId: cq.message.message_id,\n    callbackId: cq.id\n  } });\n}\nreturn out;"
+      },
+      "id": "db742715-beee-476c-a25e-ca71e9bb43a4",
+      "name": "Parse Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "id",
+              "lookupValue": "={{ $('Parse Action').first().json.id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "1f30e4af-e8f1-4210-b189-43829a79a7ff",
+      "name": "Get Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        720
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "proceed-check",
+              "leftValue": "={{ (() => { const a = $('Parse Action').first().json.action; const s = String($json.status || ''); const ok = a === 'undo' ? (s === 'Done' || s === 'Cancelled') : ((a === 'done' || a === 'cancel') && s === 'Pending'); return ok ? 'ok' : 'no'; })() }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "ok"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "24c95b6e-4fe2-4656-996d-2196045aabf2",
+      "name": "Can Proceed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "text": "=ℹ️ Order {{ $('Parse Action').first().json.id }}: nothing to {{ $('Parse Action').first().json.action }}, it is already {{ $json.status || 'not found' }}. No change made.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9f6eb52a-e19c-4065-98b6-bcac85b252bb",
+      "name": "Already Processed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        928
+      ],
+      "webhookId": "3121c75d-d3e0-45ae-8fdb-23e9d0eb59d0",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = String($('Get Order').first().json.order || '');\nconst isNum = (s) => !isNaN(parseFloat(s)) && isFinite(s);\nconst results = [];\nfor (const line of text.split(/\\r?\\n/)) {\n  const parts = line.trim().split(/\\s+/).filter(Boolean);\n  if (!parts.length) continue;\n  let name, qty, qi = -1;\n  for (let i = parts.length - 1; i >= 1; i--) { if (isNum(parts[i])) { qi = i; break; } }\n  if (qi >= 1) { name = parts.slice(0, qi).join(' '); qty = parseFloat(parts[qi]); }\n  else if (parts.length > 1 && isNum(parts[0])) { name = parts.slice(1).join(' '); qty = parseFloat(parts[0]); }\n  else { name = parts.join(' '); qty = 1; }\n  results.push({ json: { Item_Name: name, Item_Quantity: qty } });\n}\nif (!results.length) return [{ json: { Item_Name: '', Item_Quantity: 0 } }];\nreturn results;"
+      },
+      "id": "1262b890-33f6-4e7e-97fa-08695aa16629",
+      "name": "Parse Order Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "7b24cd90-116c-46fd-ac91-d7df21e0a86c",
+      "name": "Get Stock",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        528
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Expand each sandwich into its ingredients (Recipes sheet) and subtract them from stock.\n// If any sandwich has no recipe, NOTHING is changed (order stays Pending).\n// An ingredient that runs short is set to 0 (never negative) and reported.\nconst norm = (s) => String(s || '').trim().toLowerCase();\nconst round = (n) => Math.round(n * 1000) / 1000;\nconst recipes = $('Recipes For Deduction').all().map(r => r.json).filter(r => r && r.sandwich);\nconst stock = $('Get Stock').all().map(r => r.json).filter(r => r && r.Item);\nconst seen = {};\nconst missing = [];\nconst unknown = [];\nfor (const e of $('Parse Order Items').all()) {\n  const name = String(e.json.Item_Name || '').trim();\n  if (!name) continue;\n  const qty = Number(e.json.Item_Quantity) || 0;\n  const recs = recipes.filter(r => norm(r.sandwich) === norm(name));\n  if (!recs.length) { if (!unknown.includes(name)) unknown.push(name); continue; }\n  for (const r of recs) {\n    const key = norm(r.ingredient);\n    const row = stock.find(s => norm(s.Item) === key);\n    if (!row) { if (!missing.includes(r.ingredient)) missing.push(r.ingredient); continue; }\n    if (!seen[key]) { const had = Number(row.Number) || 0; seen[key] = { ID: row.ID, Item: row.Item, Unit: row.Unit || 'unit', had, need: 0 }; }\n    seen[key].need += (Number(r.quantity) || 0) * qty;\n  }\n}\nif (unknown.length) return [{ json: { blocked: true, unknown: unknown.join(', ') } }];\nconst out = [];\nconst short = [];\nconst took = {};\nfor (const k of Object.keys(seen)) {\n  const s = seen[k];\n  let left = s.had - s.need;\n  if (left < 0) { short.push(s.Item + ' (needed ' + round(s.need) + ', had ' + round(s.had) + ')'); left = 0; }\n  took[s.Item] = round(s.had - left);\n  out.push({ ID: s.ID, Item: s.Item, Number: round(left), Unit: s.Unit });\n}\nconst extra = { blocked: false, missing: missing.join(', '), short: short.join('; '), unknown: '', deducted: JSON.stringify(took) };\nif (!out.length) return [{ json: { noop: true, ...extra } }];\nreturn out.map(o => ({ json: { ...o, ...extra } }));"
+      },
+      "id": "bf807e13-7fa1-43ee-b751-2b9e1a580322",
+      "name": "Calculate Stock Deduction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "has-item",
+              "leftValue": "={{ $json.Item }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "a87ba5e7-0839-47a4-8f06-0005b5858730",
+      "name": "Has Items To Update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Item"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ID",
+              "id": "ID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Item",
+              "id": "Item",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Number",
+              "id": "Number",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Unit",
+              "id": "Unit",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Item": "={{ $json.Item }}",
+            "Number": "={{ $json.Number }}",
+            "Unit": "={{ $json.Unit }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "8c2f6e36-eac6-4397-9255-eb40fa3034ca",
+      "name": "Update Stock",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2912,
+        528
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only the sheet columns (the stock note is for Telegram, not the sheet)\nreturn $input.all().map(i => ({ json: {\n  id: i.json.id,\n  name: i.json.name,\n  phone: i.json.phone,\n  order: i.json.order,\n  time: i.json.time,\n  status: i.json.status\n} }));"
+      },
+      "id": "5a6b1c61-2f3b-492f-9abf-408ed02bd1ef",
+      "name": "Order Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Recipes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "652bf4ec-3dca-4765-ade0-69bea56eee91",
+      "name": "Recipes For Deduction",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        528
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callbackId }}",
+        "additionalFields": {
+          "text": "Working…"
+        }
+      },
+      "id": "0e49ebff-c1a4-4d9b-a422-48fd1843cb53",
+      "name": "Answer Tap",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        720
+      ],
+      "webhookId": "7564991f-680d-4155-aaa3-d065af5d4f40",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "messageId": "={{ $('Parse Action').first().json.messageId }}",
+        "text": "={{ (() => { const o = $('Get Order').first().json; const base = '🆕 New order ' + o.id + '\\n\\n👤 Name: ' + o.name + '\\n📞 Phone: ' + o.phone + '\\n\\n🧾 Order:\\n' + o.order; return base + '\\n\\n⏳ Working…'; })() }}",
+        "additionalFields": {}
+      },
+      "id": "92295b73-e535-4e27-9138-dcb78f7b720a",
+      "name": "Strip Buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        720
+      ],
+      "webhookId": "f95ce463-78d0-4bfd-8b69-89c39a3c7d9f",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-done",
+                    "leftValue": "={{ $('Parse Action').first().json.action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "done"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-cancel",
+                    "leftValue": "={{ $('Parse Action').first().json.action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cancel"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "cancel"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r-undo",
+                    "leftValue": "={{ $('Parse Action').first().json.action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "undo"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "undo"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "63a26ed0-a149-4c6e-aab3-7e193ae2a409",
+      "name": "Which Button?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1344,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "blocked-check",
+              "leftValue": "={{ $json.blocked === true }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "41ac1dfa-9fcc-4136-8202-3ffec99c1c7c",
+      "name": "Blocked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "messageId": "={{ $('Parse Action').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => { const o = $('Get Order').first().json; const base = '🆕 New order ' + o.id + '\\n\\n👤 Name: ' + o.name + '\\n📞 Phone: ' + o.phone + '\\n\\n🧾 Order:\\n' + o.order; return base + '\\n\\n❓ No recipe for: ' + $('Calculate Stock Deduction').first().json.unknown + '\\nNothing was changed, the order is still Pending. Add the recipe to the Recipes sheet, then tap Done again.'; })() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Done",
+                    "additionalFields": {
+                      "callback_data": "=done:{{ $('Parse Action').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancel",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Parse Action').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "↩️ Undo",
+                    "additionalFields": {
+                      "callback_data": "=undo:{{ $('Parse Action').first().json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "bf94e6e2-c76c-4859-87c1-c51c5c9d6a68",
+      "name": "Restore Buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2688,
+        400
+      ],
+      "webhookId": "24f10ee6-64df-43c8-abc5-1a55b6ab7a77",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": true,
+              "display": true,
+              "displayName": "id",
+              "id": "id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "deducted",
+              "id": "deducted",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "deducted": "={{ $('Calculate Stock Deduction').first().json.deducted || '' }}",
+            "id": "={{ $('Parse Action').first().json.id }}",
+            "status": "Done"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "4d88575a-44fb-44a3-a9c7-0825f38e7921",
+      "name": "Mark Done",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3136,
+        608
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "messageId": "={{ $('Parse Action').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => { const o = $('Get Order').first().json; const base = '🆕 New order ' + o.id + '\\n\\n👤 Name: ' + o.name + '\\n📞 Phone: ' + o.phone + '\\n\\n🧾 Order:\\n' + o.order; const rows = $('Calculate Stock Deduction').all().map(r => r.json); const upd = rows.filter(r => r.Item).map(r => '• ' + r.Item + ': ' + r.Number + ' ' + r.Unit); const f = rows[0] || {}; const s = f.short ? '\\n\\n⚠️ Ran out, set to 0: ' + f.short : ''; const m = f.missing ? '\\n⚠️ Not in stock list: ' + f.missing : ''; return base + '\\n\\n✅ DONE' + (upd.length ? '\\n\\nStock now:\\n' + upd.join('\\n') : '') + s + m; })() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "↩️ Undo",
+                    "additionalFields": {
+                      "callback_data": "=undo:{{ $('Parse Action').first().json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "d498bbab-a4a3-4422-99f2-f5c22cf2bd58",
+      "name": "Finish Done",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        608
+      ],
+      "webhookId": "b2c7cd41-a0c0-4b5f-ad20-8cf659a65b41",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": true,
+              "display": true,
+              "displayName": "id",
+              "id": "id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "id": "={{ $('Parse Action').first().json.id }}",
+            "status": "Cancelled"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "9d32dafc-ae03-490d-bf36-158d4a2fb714",
+      "name": "Mark Cancelled",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        880
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "messageId": "={{ $('Parse Action').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => { const o = $('Get Order').first().json; const base = '🆕 New order ' + o.id + '\\n\\n👤 Name: ' + o.name + '\\n📞 Phone: ' + o.phone + '\\n\\n🧾 Order:\\n' + o.order; return base + '\\n\\n❌ CANCELLED (stock not changed)'; })() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "↩️ Undo",
+                    "additionalFields": {
+                      "callback_data": "=undo:{{ $('Parse Action').first().json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "4c7023bf-e239-491f-8e32-49e5432eb4ac",
+      "name": "Finish Cancel",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        880
+      ],
+      "webhookId": "a3155745-b7d8-492a-9dc4-cf21d9945e17",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read what this order took from stock (saved in the 'deducted' column when it was marked Done).\nconst o = $('Get Order').first().json;\nlet d = {};\ntry { d = JSON.parse(o.deducted || '{}'); } catch (e) { d = {}; }\nconst list = Object.entries(d).map(([Item, qty]) => ({ json: { Item, qty: Number(qty) || 0 } })).filter(x => x.json.qty > 0);\nreturn list.length ? list : [{ json: { noop: true } }];"
+      },
+      "id": "4248633f-21d9-4717-ae14-eab4aa6b133f",
+      "name": "Restore List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        1120
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "3c5c595b-f735-4210-be19-2b040eedcd5d",
+      "name": "Get Stock For Undo",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        1120
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Add the deducted amounts back onto the current stock.\nconst norm = (s) => String(s || '').trim().toLowerCase();\nconst round = (n) => Math.round(n * 1000) / 1000;\nconst stock = $('Get Stock For Undo').all().map(r => r.json).filter(r => r && r.Item);\nconst list = $('Restore List').all().map(i => i.json).filter(i => i && i.Item);\nconst out = [];\nconst notFound = [];\nfor (const l of list) {\n  const row = stock.find(s => norm(s.Item) === norm(l.Item));\n  if (!row) { notFound.push(l.Item); continue; }\n  out.push({ ID: row.ID, Item: row.Item, Number: round((Number(row.Number) || 0) + l.qty), Unit: row.Unit || 'unit', restored: row.Item + ' +' + l.qty });\n}\nconst extra = { notFound: notFound.join(', ') };\nif (!out.length) return [{ json: { noop: true, ...extra } }];\nreturn out.map(o => ({ json: { ...o, ...extra } }));"
+      },
+      "id": "ac17381e-5319-43dd-8687-a9f701209acc",
+      "name": "Calculate Restore",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "has-restore",
+              "leftValue": "={{ $json.Item }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "082f9596-2280-4ea3-b6d3-afcacd49de35",
+      "name": "Has Items To Restore?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Stock",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Jpt1H6vp_MsLIkrOnaGc_Zhg1lUn5gJI43Rmm1qT0kc/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Item"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ID",
+              "id": "ID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Item",
+              "id": "Item",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Number",
+              "id": "Number",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Unit",
+              "id": "Unit",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Item": "={{ $json.Item }}",
+            "Number": "={{ $json.Number }}",
+            "Unit": "={{ $json.Unit }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "686a3941-fb18-47fa-b6cb-9933822995df",
+      "name": "Restore Stock",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2464,
+        1040
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1-e6Ow9AqLrzDQ6y1YptjnBCIMcjaJWNU7LSqFpJoYf0/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": true,
+              "display": true,
+              "displayName": "id",
+              "id": "id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "deducted",
+              "id": "deducted",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "deducted": "",
+            "id": "={{ $('Parse Action').first().json.id }}",
+            "status": "Pending"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "3f727ebd-cae1-4b6a-ac48-77794ad4c1ce",
+      "name": "Mark Pending",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2688,
+        1120
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Action').first().json.chatId }}",
+        "messageId": "={{ $('Parse Action').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ (() => { const o = $('Get Order').first().json; const base = '🆕 New order ' + o.id + '\\n\\n👤 Name: ' + o.name + '\\n📞 Phone: ' + o.phone + '\\n\\n🧾 Order:\\n' + o.order; const rows = $('Calculate Restore').all().map(r => r.json); const rest = rows.filter(r => r.restored).map(r => '• ' + r.restored + ' (now ' + r.Number + ' ' + r.Unit + ')'); const nf = (rows[0] || {}).notFound ? '\\n⚠️ Not in stock list, not restored: ' + rows[0].notFound : ''; return base + '\\n\\n↩️ Undone, order is Pending again' + (rest.length ? '\\n\\nStock restored:\\n' + rest.join('\\n') : '') + nf; })() }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Done",
+                    "additionalFields": {
+                      "callback_data": "=done:{{ $('Parse Action').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancel",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Parse Action').first().json.id }}"
+                    }
+                  },
+                  {
+                    "text": "↩️ Undo",
+                    "additionalFields": {
+                      "callback_data": "=undo:{{ $('Parse Action').first().json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "3189f8d2-d1bc-4c45-8225-8e7997676e2a",
+      "name": "Finish Undo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
+        1120
+      ],
+      "webhookId": "9d75de29-e64a-4d0f-beb2-5410cfe89f5c",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Recipes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4/edit?usp=drivesdk",
+          "mode": "list",
+          "value": "1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JuMtu8FUKMDpbNKydLv9feCtRWXXsHxfHq08xthlGa4/edit#gid=0",
+          "mode": "list",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "e32b2588-dbfe-4c3e-ada6-966926d5a785",
+      "name": "Get Menu",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        336
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zicx2MyjpHHDBtcJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One number field per sandwich found in the Recipes sheet.\nconst names = [];\nfor (const r of $('Get Menu').all()) {\n  const n = String(r.json.sandwich || '').trim();\n  if (n && !names.includes(n)) names.push(n);\n}\nconst fields = names.map(n => ({ fieldLabel: n, fieldType: 'number', placeholder: '0', requiredField: false }));\nif (!fields.length) fields.push({ fieldLabel: 'Menu', fieldType: 'html', html: '<p>The menu is empty right now.</p>' });\nreturn [{ json: { fields } }];"
+      },
+      "id": "967afe4a-348d-472f-baac-30b52aef8115",
+      "name": "Build Menu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "defineForm": "json",
+        "jsonOutput": "={{ JSON.stringify($json.fields) }}",
+        "options": {
+          "formTitle": "Choose your sandwiches",
+          "formDescription": "Step 2 of 2: type how many of each you want. Leave empty or 0 for the ones you do not want.",
+          "buttonLabel": "Place order"
+        }
+      },
+      "id": "a973c812-30a3-4807-9670-f8a02bd9a424",
+      "name": "Choose Sandwiches",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        672,
+        336
+      ],
+      "webhookId": "77c4e0b5-2d22-44a6-a8ec-7524d7a2c49d"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "has-order",
+              "leftValue": "={{ $json.order }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "51c1c52a-8926-49ce-9782-e321b1c81d96",
+      "name": "Has Sandwiches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Nothing selected",
+        "completionMessage": "You did not choose any sandwich. Please open the form again and pick at least one.",
+        "options": {}
+      },
+      "id": "75e03bea-68ad-48cc-b54d-37ec8bdcf964",
+      "name": "No Sandwiches Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1344,
+        512
+      ],
+      "webhookId": "f5707c8d-e359-4e89-9de4-0d2f3514be8e"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Thank you",
+        "completionMessage": "Your order was received.",
+        "options": {}
+      },
+      "id": "ed41c66b-6a10-4a98-9fac-6530aa917393",
+      "name": "Thank You Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2016,
+        336
+      ],
+      "webhookId": "145ebb19-a099-4ecd-8416-0758032df100"
+    },
+    {
+      "parameters": {
+        "formTitle": "Orders",
+        "formDescription": "Step 1 of 2: your details. Next you will pick your sandwiches.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4b2197ac-a17d-418f-89dd-7f5ab650ad75",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        336
+      ],
+      "webhookId": "f67d5da9-7d92-4aec-8951-e58b61682df8"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Find Current Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Current Stock": {
+      "main": [
+        [
+          {
+            "node": "Calculate New Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate New Stock": {
+      "main": [
+        [
+          {
+            "node": "Update or Add Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update or Add Item": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send Stock Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Order": {
+      "main": [
+        [
+          {
+            "node": "Send Order to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Button": {
+      "main": [
+        [
+          {
+            "node": "Parse Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Order": {
+      "main": [
+        [
+          {
+            "node": "Can Proceed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock": {
+      "main": [
+        [
+          {
+            "node": "Calculate Stock Deduction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Items To Update?": {
+      "main": [
+        [
+          {
+            "node": "Update Stock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Row": {
+      "main": [
+        [
+          {
+            "node": "Save Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Order Items": {
+      "main": [
+        [
+          {
+            "node": "Recipes For Deduction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recipes For Deduction": {
+      "main": [
+        [
+          {
+            "node": "Get Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Proceed?": {
+      "main": [
+        [
+          {
+            "node": "Strip Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Menu": {
+      "main": [
+        [
+          {
+            "node": "Build Menu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Menu": {
+      "main": [
+        [
+          {
+            "node": "Choose Sandwiches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Sandwiches": {
+      "main": [
+        [
+          {
+            "node": "Build Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Order": {
+      "main": [
+        [
+          {
+            "node": "Has Sandwiches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Sandwiches?": {
+      "main": [
+        [
+          {
+            "node": "Order Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Sandwiches Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Thank You Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Action": {
+      "main": [
+        [
+          {
+            "node": "Answer Tap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Tap": {
+      "main": [
+        [
+          {
+            "node": "Get Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strip Buttons": {
+      "main": [
+        [
+          {
+            "node": "Which Button?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Button?": {
+      "main": [
+        [
+          {
+            "node": "Parse Order Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Stock Deduction": {
+      "main": [
+        [
+          {
+            "node": "Blocked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked?": {
+      "main": [
+        [
+          {
+            "node": "Restore Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Items To Update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Stock": {
+      "main": [
+        [
+          {
+            "node": "Mark Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Done": {
+      "main": [
+        [
+          {
+            "node": "Finish Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Cancelled": {
+      "main": [
+        [
+          {
+            "node": "Finish Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore List": {
+      "main": [
+        [
+          {
+            "node": "Get Stock For Undo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock For Undo": {
+      "main": [
+        [
+          {
+            "node": "Calculate Restore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Restore": {
+      "main": [
+        [
+          {
+            "node": "Has Items To Restore?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Items To Restore?": {
+      "main": [
+        [
+          {
+            "node": "Restore Stock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Stock": {
+      "main": [
+        [
+          {
+            "node": "Mark Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Pending": {
+      "main": [
+        [
+          {
+            "node": "Finish Undo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Get Menu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "errorWorkflow": "daMBFmlAM8fzwttf"
+  },
+  "versionId": "032a6df0-bdfc-4032-a2ed-3a8b3ae3c0ec",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [],
+  "id": "tBb3MgpZ2MKG9Aqf",
+  "tags": []
+}
