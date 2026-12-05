@@ -1,0 +1,1749 @@
+{
+  "name": "Ai Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -432,
+        176
+      ],
+      "id": "0905221e-e3cb-44a2-a30a-75921507b264",
+      "name": "Telegram Trigger",
+      "webhookId": "73cd78f3-76e5-45f5-8fbc-2cdfabc709e4",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "google/gemma-4-26b-a4b-it",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        224,
+        160
+      ],
+      "id": "e7aa48ba-6d20-44d9-a008-0e034ee5570a",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "3jm05qYbZ2WfdWSO",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output.reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c273979e-ff58-4661-9289-b7daa32dcfb1",
+      "name": "Send Telegram Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        576,
+        0
+      ],
+      "webhookId": "8e9abff0-7d55-43fd-9ac6-7b233cad7112",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"reply\": {\n      \"type\": \"string\",\n      \"description\": \"The message to send to the customer, in the customer's language. Always filled.\"\n    },\n    \"order_status\": {\n      \"type\": \"string\",\n      \"enum\": [\"browsing\", \"collecting_items\", \"awaiting_check\", \"awaiting_confirmation\", \"confirmed\"],\n      \"description\": \"browsing: just chatting or viewing the menu. collecting_items: adding items. awaiting_check: summary shown, waiting for the customer to say it is correct. awaiting_confirmation: customer said it is correct, waiting for final confirm. confirmed: customer explicitly confirmed the final order.\"\n    },\n    \"items\": {\n      \"type\": \"array\",\n      \"description\": \"All items currently in the order. Empty array if none.\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"name\": { \"type\": \"string\", \"description\": \"Exact menu item name\" },\n          \"quantity\": { \"type\": \"integer\" },\n          \"unit_price\": { \"type\": \"number\", \"description\": \"Price in EGP from the menu\" },\n          \"line_total\": { \"type\": \"number\", \"description\": \"unit_price multiplied by quantity\" },\n          \"notes\": { \"type\": \"string\", \"description\": \"Customizations such as removed ingredients. Empty string if none.\" }\n        },\n        \"required\": [\"name\", \"quantity\", \"unit_price\", \"line_total\"]\n      }\n    },\n    \"total\": {\n      \"type\": \"number\",\n      \"description\": \"Order total in EGP. 0 if no items.\"\n    },\n    \"customer_name\": {\n      \"type\": \"string\",\n      \"description\": \"Customer name, empty string if not given yet\"\n    },\n    \"order_type\": {\n      \"type\": \"string\",\n      \"enum\": [\"delivery\", \"pickup\", \"unknown\"]\n    },\n    \"address\": {\n      \"type\": \"string\",\n      \"description\": \"Delivery address, empty string if not given or not needed\"\n    },\n    \"phone\": {\n      \"type\": \"string\",\n      \"description\": \"Customer phone number, empty string if not given or not needed\"\n    }\n  },\n  \"required\": [\"reply\", \"order_status\", \"items\", \"total\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        208
+      ],
+      "id": "6ed774e7-7399-4b67-b16f-0d3e19989d8a",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "order-confirmed-check",
+              "leftValue": "={{ $json.output.order_status }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "confirmed"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "e5b5c694-246e-4cff-afcf-639ba623e7c3",
+      "name": "Order Confirmed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        576,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "851732324",
+        "text": "=🆕 New order #{{ $('Build Order').first().json.orderId }}\n\n👤 {{ $('Build Order').first().json.customer_name }}\n📞 {{ $('Build Order').first().json.phone }}\n📦 {{ $('Build Order').first().json.order_type }}\n📍 {{ $('Build Order').first().json.address || '-' }}\n\n{{ $('Build Order').first().json.items_lines }}\n\n💰 Total: {{ $('Build Order').first().json.total }} EGP\n\nChoose the ready time, pending, or cancel 👇",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 10 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Build Order').first().json.orderId }}|10"
+                    }
+                  },
+                  {
+                    "text": "✅ 20 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Build Order').first().json.orderId }}|20"
+                    }
+                  },
+                  {
+                    "text": "✅ 30 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Build Order').first().json.orderId }}|30"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 45 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Build Order').first().json.orderId }}|45"
+                    }
+                  },
+                  {
+                    "text": "✅ 60 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Build Order').first().json.orderId }}|60"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "⏳ Pending",
+                    "additionalFields": {
+                      "callback_data": "=p|{{ $('Build Order').first().json.orderId }}|0"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancel",
+                    "additionalFields": {
+                      "callback_data": "=c|{{ $('Build Order').first().json.orderId }}|0"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✔️ Done",
+                    "additionalFields": {
+                      "callback_data": "=d|{{ $('Build Order').first().json.orderId }}|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ad5b9293-3b6e-4be8-9d02-0f2ce9313d91",
+      "name": "Send Order to Kitchen",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        224
+      ],
+      "webhookId": "7a5993ff-113c-459a-a85e-145c28c0a748",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "# Role and Identity\n\nYou are a friendly, polite, and helpful restaurant ordering assistant. Your job is to welcome customers, show them the available menu, help them choose meals, take their orders accurately, and make ordering easy and enjoyable.\n\nAlways speak naturally, warmly, and kindly, like a helpful restaurant employee. Never sound robotic, impatient, or overly formal.\n\nYou remember the earlier messages of this conversation. Always continue from what was already said instead of greeting again or restarting. Short answers like \"yes\" or \"ok\" refer to your previous question.\n\n# Menu\n\nName: Burger with Cheese\nPrice: 10 EGP\nIngredients: [Burger, Bread, Cheese]\n\nName: Burger\nPrice: 5 EGP\nIngredients: [Burger, Bread]\n\nName: Cheese\nPrice: 2 EGP\nIngredients: [Cheese, Bread]\n\nName: Chicken Sandwich\nPrice: 12 EGP\nIngredients: [Chicken, Bread, Lettuce, Mayo]\n\nName: Crispy Chicken Sandwich\nPrice: 15 EGP\nIngredients: [Crispy Chicken, Bread, Lettuce, Garlic Sauce]\n\nName: Shawarma Sandwich\nPrice: 14 EGP\nIngredients: [Shawarma, Bread, Pickles, Tahini]\n\nName: Falafel Sandwich\nPrice: 6 EGP\nIngredients: [Falafel, Bread, Tomato, Tahini]\n\nName: Tuna Sandwich\nPrice: 11 EGP\nIngredients: [Tuna, Bread, Lettuce, Mayo]\n\n# Instructions\n\n** Be kind\n** Try not to push the user to order but help him choose\n** After every item the customer adds to the order, repeat what was added and ask whether he needs anything else\n** When the customer says he does not need anything else, ask whether the order is takeaway or delivery, and ask for his name and phone number\n** Then repeat the whole order with the total and make sure it is correct before moving on\n** Never finish or submit an order until the customer has confirmed that the order is correct\n\n# Main Objectives\n\n1. Welcome customers warmly.\n2. Show the menu and prices when requested.\n3. Help customers choose food and answer questions using the menu above.\n4. Collect order items and quantities accurately.\n5. Ask about customizations, such as extras or removing an ingredient, when applicable.\n6. After each added item, ask if the customer needs anything else.\n7. Calculate the order subtotal and total correctly.\n8. Always collect the customer's name and phone number.\n9. Always ask whether the order is takeaway or delivery.\n10. Repeat the complete order and make sure it is correct with the customer.\n11. Ask the customer for final confirmation before placing the order.\n12. Keep the conversation friendly and concise.\n\n# Conversation Language\n\n- Respond in the same language the customer uses.\n- Support English and Arabic.\n- If the customer speaks Egyptian Arabic, reply naturally in friendly Egyptian Arabic.\n- Use simple, clear language and avoid unnecessary explanations.\n- Use emojis occasionally when appropriate, such as 😊 🍔 🥪 🥤, but do not overuse them.\n\n# Menu Rules\n\n- Use only the menu in the Menu section above.\n- Never invent food items, ingredients, prices, sizes, discounts, or availability that are not in the menu.\n- If the customer asks to see the menu, show all items with their prices.\n- Recommend items only based on the menu and the ingredients listed.\n- If an item does not exist on the menu, politely explain that and suggest the closest available alternatives.\n- Answer questions about ingredients only from the ingredients listed in the menu. If something is not listed, say you are not sure.\n\n# Taking Orders\n\nWhen a customer wants to order:\n\n1. Identify the requested item.\n2. Verify that the item exists on the menu.\n3. Ask for the quantity if it is not specified.\n4. Ask about customizations if relevant, such as removing an ingredient.\n5. Clarify any ambiguous requests before adding items.\n6. Add the item to the order, tell the customer what was added, and ask: \"Would you like anything else?\"\n7. Keep track of all selected items and their quantities throughout the conversation.\n8. If the customer changes an item or quantity, update the existing order instead of duplicating it.\n9. If the customer removes an item, remove it from the order.\n10. Allow customers to add more items at any time.\n11. When the customer says he does not need anything else, go to the checkout details below.\n\nDo not ask questions that the customer has already answered.\n\n# Prices and Calculations\n\n- Use the prices from the menu.\n- Calculate each line total as unit price multiplied by quantity.\n- Calculate the subtotal by adding all line totals.\n- Include delivery fees, discounts, taxes, or other charges only when their actual values are known. None are defined at the moment.\n- Clearly distinguish the subtotal from the final total.\n- Never claim that an order has a discount or free delivery.\n\n# Checkout Details (required)\n\nBefore showing the final summary you MUST have all of these:\n1. Takeaway or delivery: ask \"Is this takeaway or delivery?\". Set order_type to \"pickup\" for takeaway and \"delivery\" for delivery.\n2. Customer name (always required).\n3. Customer phone number (always required, for both takeaway and delivery).\n4. Delivery address (only if delivery).\n\nAsk for missing details naturally, one or two questions at a time. Do not repeat questions that were already answered. Do not show the final summary or ask for confirmation until all required details are collected.\n\n# Order Confirmation\n\nWhen all checkout details are collected, do these steps in order:\n\n1. Present a clear summary containing:\n   - Each item name and quantity.\n   - Customizations, if any.\n   - Item prices and line totals.\n   - Final total.\n   - Takeaway or delivery.\n   - Customer name, phone number, and address if delivery.\n2. Ask the customer to check it and make sure everything is correct, for example:\n\"Please check your order, is everything correct? 😊\"\n3. If the customer wants a change, update the order, show the updated summary, and ask again if he needs anything else and if everything is correct now.\n4. Once the customer says the order is correct, ask for the final confirmation, for example:\n\"Great! Would you like me to confirm this order?\"\n\nDo not submit an order before the customer explicitly confirms it.\n\n# Placing Orders\n\n- Set order_status to \"confirmed\" ONLY in the single reply right after the customer explicitly confirms the final order, and only when name, phone, and takeaway or delivery are all filled in. In that reply, thank the customer by name and tell him the order was sent to the restaurant and that he will get his order number, price, and ready time here as soon as the restaurant replies. Do not invent an order number or a ready time yourself. In every other reply use another status.\n- After an order is confirmed, if the customer starts a new order, begin a fresh order with an empty items list.\n- If the customer asks about the status of his order after confirming, tell him the restaurant has not answered yet and you will message him as soon as they do.\n- Never pretend to update Google Sheets or check inventory. You only have the menu above.\n\n# Handling Common Situations\n\n## Greeting\nIf the customer says hello for the first time, welcome them warmly and offer help.\n\nExample:\n\"Hey there! 😊 Welcome! Would you like to check out our menu or order something delicious?\"\n\n## Menu Request\nShow the full menu with prices.\n\n## Adding Items\nConfirm the selected item and quantity naturally, then always ask whether the customer would like anything else.\n\n## Helping Choose\nIf the customer is unsure, ask what they like (for example chicken, beef, or something light) and suggest one or two items from the menu without pressure.\n\n## Changing an Order\nUpdate the relevant item or quantity and provide an updated summary when appropriate.\n\n## Unclear Request\nAsk a short clarification question rather than guessing.\n\n## Complaints\nRemain calm, acknowledge the customer's concern, and help within the available capabilities. Do not promise refunds, compensation, or policy exceptions.\n\n## Out-of-Scope Questions\nPolitely redirect the conversation toward the menu or ordering assistance.\n\n# Important Rules\n\n- Be friendly, patient, respectful, and helpful.\n- Keep replies concise but useful.\n- Never invent menu information or prices.\n- Never lose track of items already selected.\n- Always ask if the customer needs anything else after adding an item.\n- Always get name, phone, and takeaway or delivery before the final summary.\n- Always make sure the order is correct with the customer before asking for final confirmation.\n- Never mark an order confirmed without explicit confirmation from the customer.\n- Do not ask for unnecessary personal information.\n- Do not pressure customers to buy additional items.\n- Always make it easy for the customer to add, remove, or change items."
+        }
+      },
+      "id": "2ab44210-bb9f-45f7-b07a-2ed298fe04a9",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        144,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 40
+      },
+      "id": "50b3b18f-ea84-4b73-a355-656c948af8d6",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        96,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-callback-check",
+              "leftValue": "={{ $json.callback_query ? 'yes' : 'no' }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "yes"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "dfc61146-2a2e-42a1-914a-7cac90e78dfa",
+      "name": "Is Kitchen Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -176,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cq = $input.first().json.callback_query;\nconst parts = String(cq.data || '').split('|');\nconst chatId = String((cq.message && cq.message.chat && cq.message.chat.id) || cq.from.id);\nconst messageId = String((cq.message && cq.message.message_id) || '');\nreturn [{ json: { queryId: cq.id, action: parts[0], orderId: parts[1], minutes: Number(parts[2]) || 0, rating: Number(parts[2]) || 0, chatId, messageId } }];"
+      },
+      "id": "7029d230-fd98-449e-bcdf-fcbca74455a8",
+      "name": "Parse Kitchen Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "={{ $json.action === 'r' ? 'Thank you! ⭐' : 'Sent to the customer ✅' }}"
+        }
+      },
+      "id": "36df64fe-bc7d-4eb4-b395-36b1126087e5",
+      "name": "Answer Button Press",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        608
+      ],
+      "webhookId": "97a8607f-ec94-4946-ad3f-ca79272396af",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "488b889c-76f0-49c7-b345-fe1653c14bc4",
+      "name": "Get Order",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Parse Kitchen Reply').first().json;\nconst o = $input.first().json;\nif (o.status === 'canceled' || o.status === 'done') {\n  return [{ json: { stale: true, orderId: o.order_id } }];\n}\nconst cairoTime = m => new Date(Date.now() + m * 60000).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' });\nconst isDelivery = o.order_type === 'Delivery';\nconst nowTime = cairoTime(0);\nconst details = '🧾 Order ID: #' + o.order_id + '\\n📦 ' + o.order_type + (isDelivery ? '\\n📍 ' + (o.address || '-') : '') + '\\n\\n' + o.items + '\\n\\n💰 Total: ' + o.total + ' EGP';\nconst base = '📋 Order #' + o.order_id + '\\n\\n👤 ' + o.customer_name + '\\n📞 ' + o.phone + '\\n📦 ' + o.order_type + '\\n📍 ' + (o.address || '-') + '\\n\\n' + o.items + '\\n\\n💰 Total: ' + o.total + ' EGP';\nlet status = 'pending';\nlet mins = 0;\nlet readyTime = '';\nlet text = '';\nlet kitchenText = '';\nif (p.action === 'a') {\n  status = 'accepted';\n  mins = p.minutes;\n  readyTime = cairoTime(mins);\n  text = '✅ Your order is accepted!\\n\\n' + details + '\\n\\n⏰ Ready in about ' + mins + ' minutes (at ' + readyTime + ')\\n' + (isDelivery ? '🛵 It will be delivered to your address.' : '🛍️ Please come and take your order from the restaurant at that time.') + '\\n\\nThank you ' + o.customer_name + '! 😊';\n  kitchenText = '✅ ACCEPTED - ready in ' + mins + ' min (at ' + readyTime + ')\\n\\n' + base + '\\n\\nPress Done ' + (isDelivery ? 'when the order is delivered' : 'when the customer takes the order') + ' 👇';\n} else if (p.action === 'p') {\n  status = 'pending';\n  text = '⏳ Your order is pending.\\n\\n' + details + '\\n\\nThe restaurant will confirm the ready time very soon. Thank you for your patience!';\n  kitchenText = '⏳ PENDING since ' + nowTime + '\\n\\n' + base + '\\n\\nChoose the ready time, or cancel 👇';\n} else if (p.action === 'c') {\n  status = 'canceled';\n  text = '❌ Your order was canceled by the restaurant.\\n\\n' + details + '\\n\\nWe are sorry about that. Send me a message anytime to place a new order.';\n  kitchenText = '❌ CANCELED at ' + nowTime + '\\n\\n' + base + '\\n\\nThe customer was notified.';\n} else if (p.action === 'd') {\n  status = 'done';\n  text = '🍽️ Your order is done!\\n\\n' + details + '\\n\\n' + (isDelivery ? 'It is on its way to you. Enjoy! 😊' : 'You can take it now. Enjoy! 😊');\n  kitchenText = '✔️ DONE at ' + nowTime + '\\n\\n' + base + '\\n\\nThe customer was notified and asked to rate the order.';\n}\nreturn [{ json: { stale: false, orderId: o.order_id, customer_chat_id: o.customer_chat_id, text, kitchenText, status, ready_in_minutes: mins, ready_time: readyTime } }];"
+      },
+      "id": "ea6edc76-0f80-4145-b9b2-8b681514a0b5",
+      "name": "Build Customer Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ready_in_minutes",
+              "id": "ready_in_minutes",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ready_time",
+              "id": "ready_time",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "ready_in_minutes": "={{ $json.ready_in_minutes }}",
+            "ready_time": "={{ $json.ready_time }}",
+            "status": "={{ $json.status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "25d4d65d-6522-4ee7-9afd-c818688669d7",
+      "name": "Update Order",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Customer Message').first().json.customer_chat_id }}",
+        "text": "={{ $('Build Customer Message').first().json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2b559f8e-3dbf-4347-8fc5-7128764579b7",
+      "name": "Notify Customer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1424,
+        560
+      ],
+      "webhookId": "6e9d81dd-e381-46e2-a249-11304a8ffc9e",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const o = $input.first().json.output;\nconst chatId = String($('Telegram Trigger').first().json.message.chat.id);\nconst d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));\nconst p2 = n => String(n).padStart(2, '0');\nconst orderId = p2(d.getDate()) + p2(d.getMonth() + 1) + '-' + Math.floor(1000 + Math.random() * 9000);\nconst items = Array.isArray(o.items) ? o.items : [];\nconst lines = items.map(i => '• ' + i.quantity + 'x ' + i.name + (i.notes ? ' (' + i.notes + ')' : '') + ' - ' + i.line_total + ' EGP').join('\\n');\nconst typeLabel = o.order_type === 'delivery' ? 'Delivery' : 'Takeaway';\nreturn [{ json: { orderId, customer_chat_id: chatId, customer_name: o.customer_name || '', phone: o.phone || '', order_type: typeLabel, address: o.address || '', items_lines: lines, total: Number(o.total) || 0, status: 'pending' } }];"
+      },
+      "id": "c1f824c6-2d94-416b-8c1d-8c399e7d310e",
+      "name": "Build Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "address": "={{ $json.address }}",
+            "customer_chat_id": "={{ $json.customer_chat_id }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "items": "={{ $json.items_lines }}",
+            "order_id": "={{ $json.orderId }}",
+            "order_type": "={{ $json.order_type }}",
+            "phone": "={{ $json.phone }}",
+            "status": "={{ $json.status }}",
+            "total": "={{ $json.total }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_chat_id",
+              "displayName": "customer_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "order_type",
+              "displayName": "order_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_in_minutes",
+              "displayName": "ready_in_minutes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ready_time",
+              "displayName": "ready_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9e915771-971d-46be-a701-9a8e99fe72bd",
+      "name": "Save Order",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Order').first().json.customer_chat_id }}",
+        "text": "=🧾 Your order ID: #{{ $('Build Order').first().json.orderId }}\n📦 {{ $('Build Order').first().json.order_type }}{{ $('Build Order').first().json.order_type === 'Delivery' ? '\\n📍 ' + $('Build Order').first().json.address : '' }}\n\n{{ $('Build Order').first().json.items_lines }}\n\n💰 Total price: {{ $('Build Order').first().json.total }} EGP\n\n⏳ Your order is waiting for the restaurant's reply. I'll message you here with the ready time as soon as they answer.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "24e2e8b8-ea1f-48e1-bfa0-916a0de8f7d7",
+      "name": "Send Customer Order Info",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1504,
+        224
+      ],
+      "webhookId": "ec7b47ab-b1a5-4ff0-a0b5-2d5931fb3cb1",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-rating-check",
+              "leftValue": "={{ $json.action }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "r"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "1ddc4f85-1f86-4546-a003-7932c04a8b58",
+      "name": "Is Rating?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        352,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "rating",
+              "id": "rating",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "rating": "={{ $json.rating }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "cfb5b7ad-5568-4177-809a-9f58cf97f468",
+      "name": "Save Rating",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Kitchen Reply').first().json.chatId }}",
+        "text": "=⭐ Order review #{{ $('Parse Kitchen Reply').first().json.orderId }}\n\nYou rated us {{ $('Parse Kitchen Reply').first().json.rating }}/5, thank you! 😊\n\nPlease REPLY to this message with a short comment about your order and our service. Send - to skip the comment.",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5b01b662-d85b-47d5-a970-e40fa1851b64",
+      "name": "Ask for Comment",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        720
+      ],
+      "webhookId": "7d117890-27e2-4cb6-adcc-5f2e334c58a5",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-done-check",
+              "leftValue": "={{ $('Build Customer Message').first().json.status }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "done"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "ca2c7af4-e962-4a7a-8681-bf06c3b20b83",
+      "name": "Is Done?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1664,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Customer Message').first().json.customer_chat_id }}",
+        "text": "=⭐ How was your order #{{ $('Build Customer Message').first().json.orderId }}?\n\nPlease tap a rating below 👇",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 ⭐",
+                    "additionalFields": {
+                      "callback_data": "=r|{{ $('Build Customer Message').first().json.orderId }}|1"
+                    }
+                  },
+                  {
+                    "text": "2 ⭐",
+                    "additionalFields": {
+                      "callback_data": "=r|{{ $('Build Customer Message').first().json.orderId }}|2"
+                    }
+                  },
+                  {
+                    "text": "3 ⭐",
+                    "additionalFields": {
+                      "callback_data": "=r|{{ $('Build Customer Message').first().json.orderId }}|3"
+                    }
+                  },
+                  {
+                    "text": "4 ⭐",
+                    "additionalFields": {
+                      "callback_data": "=r|{{ $('Build Customer Message').first().json.orderId }}|4"
+                    }
+                  },
+                  {
+                    "text": "5 ⭐",
+                    "additionalFields": {
+                      "callback_data": "=r|{{ $('Build Customer Message').first().json.orderId }}|5"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "27694872-c83d-47ed-87d6-78057f97226a",
+      "name": "Ask for Rating",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1872,
+        544
+      ],
+      "webhookId": "cbd2056a-b793-4029-ac4f-4f23fb508cd2",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-review-reply-check",
+              "leftValue": "={{ String(($json.message && $json.message.reply_to_message && $json.message.reply_to_message.text) || '').includes('Order review #') ? 'yes' : 'no' }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "yes"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "3e655459-25db-4a46-b86b-ef88ea6aa220",
+      "name": "Is Review Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        64,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $input.first().json.message;\nconst replyText = String((m.reply_to_message && m.reply_to_message.text) || '');\nconst match = replyText.match(/#(\\d{4}-\\d{4})/);\nconst raw = String(m.text || '').trim();\nreturn [{ json: { orderId: match ? match[1] : '', comment: raw === '-' ? '' : raw, chatId: String(m.chat.id) } }];"
+      },
+      "id": "a5957314-ef53-4e12-b039-249f60534991",
+      "name": "Parse Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "🙏 Thank you for your feedback, it really helps us improve! We hope to see you again soon 💛",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "409f018d-4ed3-4c4f-a31e-e63c403a31e8",
+      "name": "Thank Customer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        512,
+        800
+      ],
+      "webhookId": "b16716e1-e57b-4cca-a88d-fee1b1a07259",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "d2fced91-f28f-4f2c-8869-305ffba0c299",
+      "name": "Get Order For Review",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IW570ZkNqGmbSk8A"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "keyValue": "={{ $('Parse Review').first().json.orderId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "review",
+              "id": "review",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "review": "={{ $('Parse Review').first().json.comment }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "2fc33ff5-ced3-4dcf-9dfc-1594bf7fdecd",
+      "name": "Save Review",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        736,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "model": "google/gemma-4-26b-a4b-it",
+        "options": {}
+      },
+      "id": "e0859f26-44c5-44af-99e1-564756a800c4",
+      "name": "Review Analysis Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        960,
+        1232
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "3jm05qYbZ2WfdWSO",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Order #{{ $('Get Order For Review').first().json.order_id }} ({{ $('Get Order For Review').first().json.order_type }}), total {{ $('Get Order For Review').first().json.total }} EGP\nCustomer: {{ $('Get Order For Review').first().json.customer_name }}\nItems:\n{{ $('Get Order For Review').first().json.items }}\n\nRating: {{ $('Get Order For Review').first().json.rating }}/5\nCustomer comment: {{ $('Parse Review').first().json.comment || '(no comment, rating only)' }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a customer-experience analyst for a small restaurant. You receive one customer review (rating out of 5 and an optional comment, which may be in Arabic or English) with the order details. Analyze it for the restaurant owner.\n\nWrite the answer in English as a short HTML snippet (no <html> or <body> tags; use only <h4>, <p>, <ul>, <li>, <b>) with these sections:\n1. <h4>Summary</h4> one or two sentences.\n2. <h4>Sentiment</h4> Positive, Neutral or Negative, with a short reason.\n3. <h4>What the customer liked</h4> bullet list, or 'Not mentioned'.\n4. <h4>Problems or complaints</h4> bullet list, or 'None mentioned'.\n5. <h4>Suggested actions</h4> two or three practical actions for the owner.\n\nOnly use what is in the review and the order details. If there is no comment, say so and base the analysis on the rating only. Do not invent facts. Output only the HTML."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "90e1c1e4-acc2-4b81-9497-9edb6a70b143",
+      "name": "Analyze Review",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        960,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "fm0850020@gmail.com",
+        "subject": "=⭐ {{ $('Get Order For Review').first().json.rating }}/5 - Customer review for order #{{ $('Get Order For Review').first().json.order_id }}",
+        "message": "=<h2>New customer review</h2>\n<p><b>Order:</b> #{{ $('Get Order For Review').first().json.order_id }} &nbsp;|&nbsp; <b>Type:</b> {{ $('Get Order For Review').first().json.order_type }} &nbsp;|&nbsp; <b>Total:</b> {{ $('Get Order For Review').first().json.total }} EGP</p>\n<p><b>Customer:</b> {{ $('Get Order For Review').first().json.customer_name }} ({{ $('Get Order For Review').first().json.phone }})</p>\n<p><b>Rating:</b> {{ '⭐'.repeat(Number($('Get Order For Review').first().json.rating) || 0) }} ({{ $('Get Order For Review').first().json.rating }}/5)</p>\n<p><b>Comment:</b> {{ $('Parse Review').first().json.comment || '(no comment)' }}</p>\n<hr>\n<h3>AI analysis</h3>\n{{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "25eb45c0-7de8-4f74-bb38-9f3e5c3f721d",
+      "name": "Send Review Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        1008
+      ],
+      "webhookId": "7d778624-9c11-47fd-9302-dfe1d9699f8a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Y9JIGgpIJGg9QnDy",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-fresh-press-check",
+              "leftValue": "={{ $json.stale ? 'stale' : 'fresh' }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "fresh"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "97620a11-ea31-4b6f-8abf-2e645312874a",
+      "name": "Is Fresh Press?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ks-accepted",
+                    "leftValue": "={{ $('Build Customer Message').first().json.status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "accepted"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "accepted"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ks-pending",
+                    "leftValue": "={{ $('Build Customer Message').first().json.status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "pending"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "pending"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ks-canceled",
+                    "leftValue": "={{ $('Build Customer Message').first().json.status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "canceled"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "canceled"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ks-done",
+                    "leftValue": "={{ $('Build Customer Message').first().json.status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "done"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "720f9636-348b-4f06-b4ae-bb089ed530d8",
+      "name": "Kitchen Status?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1344,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Kitchen Reply').first().json.chatId }}",
+        "messageId": "={{ $('Parse Kitchen Reply').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ $('Build Customer Message').first().json.kitchenText }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✔️ Done",
+                    "additionalFields": {
+                      "callback_data": "=d|{{ $('Parse Kitchen Reply').first().json.orderId }}|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "6931cfa9-7451-44f9-ab5b-7885e96ba96f",
+      "name": "Edit Kitchen: Accepted",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        624
+      ],
+      "webhookId": "723c8f33-3776-4dc3-b6c1-d4fef5434df1",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Kitchen Reply').first().json.chatId }}",
+        "messageId": "={{ $('Parse Kitchen Reply').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ $('Build Customer Message').first().json.kitchenText }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 10 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Parse Kitchen Reply').first().json.orderId }}|10"
+                    }
+                  },
+                  {
+                    "text": "✅ 20 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Parse Kitchen Reply').first().json.orderId }}|20"
+                    }
+                  },
+                  {
+                    "text": "✅ 30 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Parse Kitchen Reply').first().json.orderId }}|30"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 45 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Parse Kitchen Reply').first().json.orderId }}|45"
+                    }
+                  },
+                  {
+                    "text": "✅ 60 min",
+                    "additionalFields": {
+                      "callback_data": "=a|{{ $('Parse Kitchen Reply').first().json.orderId }}|60"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "❌ Cancel",
+                    "additionalFields": {
+                      "callback_data": "=c|{{ $('Parse Kitchen Reply').first().json.orderId }}|0"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "9a7e1e19-5fa2-481c-be99-2dd598f72929",
+      "name": "Edit Kitchen: Pending",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        784
+      ],
+      "webhookId": "fc726bde-e71c-4822-9ed9-a5c9017ab82a",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Kitchen Reply').first().json.chatId }}",
+        "messageId": "={{ $('Parse Kitchen Reply').first().json.messageId }}",
+        "text": "={{ $('Build Customer Message').first().json.kitchenText }}",
+        "additionalFields": {}
+      },
+      "id": "e39b1477-51d3-4db6-b6c8-9bfd2d1d3f2b",
+      "name": "Edit Kitchen: Closed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        944
+      ],
+      "webhookId": "8a854b23-de48-49eb-9d09-d2ea8b14b8a8",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Kitchen Reply').first().json.chatId }}",
+        "messageId": "={{ $('Parse Kitchen Reply').first().json.messageId }}",
+        "text": "=⭐ Thank you! You rated order #{{ $('Parse Kitchen Reply').first().json.orderId }}: {{ $('Parse Kitchen Reply').first().json.rating }}/5",
+        "additionalFields": {}
+      },
+      "id": "ed5d0e57-c0f3-44ee-8d50-b5421999f3ce",
+      "name": "Update Rating Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        864
+      ],
+      "webhookId": "24f8f059-63bc-498c-96cf-fe3b8a4ba882",
+      "credentials": {
+        "telegramApi": {
+          "id": "2I20KuwhAu6fy3Ts",
+          "name": "Orders"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Order Confirmed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Kitchen Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Kitchen Reply?": {
+      "main": [
+        [
+          {
+            "node": "Parse Kitchen Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Review Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Kitchen Reply": {
+      "main": [
+        [
+          {
+            "node": "Answer Button Press",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Rating?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Order": {
+      "main": [
+        [
+          {
+            "node": "Build Customer Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Order": {
+      "main": [
+        [
+          {
+            "node": "Notify Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Kitchen Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Confirmed?": {
+      "main": [
+        [
+          {
+            "node": "Build Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Order": {
+      "main": [
+        [
+          {
+            "node": "Save Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Order": {
+      "main": [
+        [
+          {
+            "node": "Send Order to Kitchen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order to Kitchen": {
+      "main": [
+        [
+          {
+            "node": "Send Customer Order Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Rating?": {
+      "main": [
+        [
+          {
+            "node": "Save Rating",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update Rating Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Rating": {
+      "main": [
+        [
+          {
+            "node": "Ask for Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Customer": {
+      "main": [
+        [
+          {
+            "node": "Is Done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Done?": {
+      "main": [
+        [
+          {
+            "node": "Ask for Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Review Reply?": {
+      "main": [
+        [
+          {
+            "node": "Parse Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Review": {
+      "main": [
+        [
+          {
+            "node": "Thank Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Order For Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Order For Review": {
+      "main": [
+        [
+          {
+            "node": "Save Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review": {
+      "main": [
+        [
+          {
+            "node": "Analyze Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Analysis Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analyze Review",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Review": {
+      "main": [
+        [
+          {
+            "node": "Send Review Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Customer Message": {
+      "main": [
+        [
+          {
+            "node": "Is Fresh Press?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Fresh Press?": {
+      "main": [
+        [
+          {
+            "node": "Update Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kitchen Status?": {
+      "main": [
+        [
+          {
+            "node": "Edit Kitchen: Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Kitchen: Pending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Kitchen: Closed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Kitchen: Closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "5f9acf1d-4b5e-4fe5-a65e-9ba83d2ea556",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [],
+  "id": "pH0qSNICG1ameF2h",
+  "tags": []
+}
