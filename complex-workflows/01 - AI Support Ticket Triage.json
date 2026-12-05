@@ -1,0 +1,724 @@
+{
+  "name": "AI Support Ticket Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI support ticket triage\nPOST `{name, email, subject, message}` to the webhook.\n\n1. Connect OpenAI, Telegram and Gmail credentials\n2. Set `YOUR_TELEGRAM_CHAT_ID`\n3. Create data table `support_tickets`: ticketId, email, subject, category, priority, sentiment, summary, status\n4. Add header auth on the webhook before going live",
+        "width": 460,
+        "height": 320
+      },
+      "id": "714c6943-3229-5bb0-a40d-1496ab97eb71",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "support-ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "209268f3-b8d8-503f-acf4-9d6d3b4c4fe9",
+      "name": "Ticket Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "04e5c5d8-d437-52c5-8bc3-ec79bf7dc197"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7721e692-1640-5df2-9eea-84886f0467d6",
+              "name": "ticketId",
+              "type": "string",
+              "value": "=TCK-{{ $now.toMillis() }}"
+            },
+            {
+              "id": "28ee761b-23ad-5009-9130-db7216206091",
+              "name": "name",
+              "type": "string",
+              "value": "={{ String($json.body.name || 'there').trim() }}"
+            },
+            {
+              "id": "1fc27a24-5885-563c-8061-cdec0affaa64",
+              "name": "email",
+              "type": "string",
+              "value": "={{ String($json.body.email || '').trim().toLowerCase() }}"
+            },
+            {
+              "id": "c9a310f6-01b6-5631-b7b8-7eb119e2115c",
+              "name": "subject",
+              "type": "string",
+              "value": "={{ String($json.body.subject || '(no subject)').trim() }}"
+            },
+            {
+              "id": "fad4d47f-c5b7-5623-a4ec-f1a13deb5f29",
+              "name": "message",
+              "type": "string",
+              "value": "={{ String($json.body.message || '').trim().slice(0, 6000) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "38acc3ea-1d10-5325-a4a0-a2245d431a21",
+      "name": "Normalize Ticket",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3d5f4a21-ff56-5a2b-a705-11bdd4916f9c",
+              "leftValue": "={{ /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test($json.email) && $json.message.length > 5 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "998836e9-5397-50b8-8a40-300d23b75940",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'A valid email and a message are required' } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "bb05c4af-0935-565a-bff9-b06d68ad116e",
+      "name": "Reject Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "text": "=Subject: {{ $json.subject }}\nFrom: {{ $json.name }}\n\n{{ $json.message }}",
+        "schemaType": "fromAttributes",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "category",
+              "description": "One of: billing, technical, sales, other",
+              "required": true
+            },
+            {
+              "name": "priority",
+              "description": "One of: urgent, high, normal. urgent means outage, lost money or security problem",
+              "required": true
+            },
+            {
+              "name": "sentiment",
+              "description": "One of: positive, neutral, negative",
+              "required": true
+            },
+            {
+              "name": "summary",
+              "description": "One sentence summary",
+              "required": true
+            },
+            {
+              "name": "draftReply",
+              "description": "Short polite reply in the language of the customer. Do not promise refunds or dates.",
+              "required": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "df7e2deb-77b0-5b0a-bd04-aff6d813b7a8",
+      "name": "Analyze Ticket",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        280
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "9de91f7c-5293-5467-b7ab-b8c4883b9f54",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        660,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "support_tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticketId": "={{ $('Normalize Ticket').item.json.ticketId }}",
+            "email": "={{ $('Normalize Ticket').item.json.email }}",
+            "subject": "={{ $('Normalize Ticket').item.json.subject }}",
+            "category": "={{ $json.output.category }}",
+            "priority": "={{ $json.output.priority }}",
+            "sentiment": "={{ $json.output.sentiment }}",
+            "summary": "={{ $json.output.summary }}",
+            "status": "open"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ticketId",
+              "displayName": "ticketId",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "1671f4c5-30ca-5eb3-8888-3d6457670c4a",
+      "name": "Save Ticket",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, ticketId: $('Normalize Ticket').item.json.ticketId, priority: $('Analyze Ticket').item.json.output.priority } }}",
+        "options": {}
+      },
+      "id": "0cf52c0a-0860-5dc7-8d2d-8a2c9ec6f0c1",
+      "name": "Confirm Receipt",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1220,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "11df25f0-f445-5e6c-b36b-284ec85f9ddb",
+                    "leftValue": "={{ $('Analyze Ticket').item.json.output.priority }}",
+                    "rightValue": "urgent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "urgent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "463a0840-3f9c-5289-a354-210159f4d38c",
+                    "leftValue": "={{ $('Analyze Ticket').item.json.output.priority }}",
+                    "rightValue": "high",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "high"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "45518bdb-7e9e-5173-9dc6-a08ab70ec18c",
+      "name": "Route By Priority",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1440,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": "=URGENT ticket {{ $('Normalize Ticket').item.json.ticketId }}\n{{ $('Analyze Ticket').item.json.output.summary }}\n\nDraft reply:\n{{ $('Analyze Ticket').item.json.output.draftReply }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Send reply",
+            "disapproveLabel": "I will handle it"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 4,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "933cc257-6eaf-5d4f-838c-582e861c5678",
+      "name": "Approve Urgent Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1700,
+        60
+      ],
+      "webhookId": "6bd31a5d-acbb-5e7c-9b1d-8ee9506602d4"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2342b3a0-5a7f-5b27-ae3c-128a393f1f90",
+              "leftValue": "={{ $json.data?.approved === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b1ce22d4-6a56-5559-a4ae-a5f1e1d1adad",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=High priority {{ $('Analyze Ticket').item.json.output.category }} ticket {{ $('Normalize Ticket').item.json.ticketId }}\n{{ $('Analyze Ticket').item.json.output.summary }}\nFrom: {{ $('Normalize Ticket').item.json.email }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "50957e12-a2ef-5fbd-ba08-66bc591a3714",
+      "name": "Notify High Priority",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1700,
+        280
+      ],
+      "webhookId": "bb074d8c-c081-5b19-9345-0ceb399566d1"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Ticket').item.json.email }}",
+        "subject": "=Re: {{ $('Normalize Ticket').item.json.subject }} [{{ $('Normalize Ticket').item.json.ticketId }}]",
+        "emailType": "text",
+        "message": "={{ $('Analyze Ticket').item.json.output.draftReply }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9c52c00c-5c8e-57da-8456-46ccce7ed11f",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2160,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Ticket').item.json.email }}",
+        "subject": "=We received your request [{{ $('Normalize Ticket').item.json.ticketId }}]",
+        "emailType": "text",
+        "message": "=Hi {{ $('Normalize Ticket').item.json.name }},\n\nWe received your message and a team member will get back to you soon.\n\nTicket: {{ $('Normalize Ticket').item.json.ticketId }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "66b0d943-1c44-5be1-95b1-16e8121d778e",
+      "name": "Send Acknowledgement",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1920,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "support_tickets"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "ticketId",
+              "keyValue": "={{ $('Normalize Ticket').item.json.ticketId }}",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "replied"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "3ab008cc-79b4-59d9-8c47-5abc009731d3",
+      "name": "Mark Replied",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analyze Ticket",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ticket Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Ticket": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Analyze Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Ticket": {
+      "main": [
+        [
+          {
+            "node": "Save Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Ticket": {
+      "main": [
+        [
+          {
+            "node": "Confirm Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Receipt": {
+      "main": [
+        [
+          {
+            "node": "Route By Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route By Priority": {
+      "main": [
+        [
+          {
+            "node": "Approve Urgent Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify High Priority",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify High Priority": {
+      "main": [
+        [
+          {
+            "node": "Send Acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve Urgent Reply": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Mark Replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
