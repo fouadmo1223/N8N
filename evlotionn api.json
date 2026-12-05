@@ -1,0 +1,300 @@
+{
+  "name": "evlotionn api",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "evolution-whatsapp",
+        "options": {
+          "noResponseBody": false
+        }
+      },
+      "id": "2949e0bc-d2df-4943-b378-9e5b11713c1e",
+      "name": "Evolution API Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -224,
+        0
+      ],
+      "webhookId": "23609998-7d61-485f-9533-a2643123ca57"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "remoteJid",
+              "name": "remoteJid",
+              "type": "string",
+              "value": "={{ $json.body?.data?.key?.remoteJid ?? $json.data?.key?.remoteJid ?? '' }}"
+            },
+            {
+              "id": "messageText",
+              "name": "messageText",
+              "type": "string",
+              "value": "={{ $json.body?.data?.message?.conversation ?? $json.body?.data?.message?.extendedTextMessage?.text ?? $json.data?.message?.conversation ?? $json.data?.message?.extendedTextMessage?.text ?? '' }}"
+            },
+            {
+              "id": "fromMe",
+              "name": "fromMe",
+              "type": "boolean",
+              "value": "={{ $json.body?.data?.key?.fromMe ?? $json.data?.key?.fromMe ?? false }}"
+            },
+            {
+              "id": "instanceName",
+              "name": "instanceName",
+              "type": "string",
+              "value": "test n8n"
+            },
+            {
+              "id": "evolutionApiBaseUrl",
+              "name": "evolutionApiBaseUrl",
+              "type": "string",
+              "value": "https://evolution-api-n1iy.onrender.com"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "563ddab3-e1e4-4b6a-9b3f-79de388f67c9",
+      "name": "Prepare Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        48,
+        0
+      ],
+      "notes": "Extracts the phone/message from Evolution API's webhook payload. EDIT evolutionApiBaseUrl and instanceName below with your real Evolution API server URL and instance name before activating."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fromMe }}",
+              "operator": {
+                "operation": "equals",
+                "type": "boolean"
+              },
+              "rightValue": false
+            },
+            {
+              "leftValue": "={{ $json.messageText }}",
+              "operator": {
+                "operation": "notEmpty",
+                "type": "string"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      },
+      "id": "323799bc-01cc-44a9-a566-111cffdb21aa",
+      "name": "Is Incoming User Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        304,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.messageText }}",
+        "options": {
+          "systemMessage": "You are a helpful personal assistant replying to WhatsApp chats on behalf of the account owner. Keep replies short, natural, and friendly, like a real WhatsApp message. Reply in the same language the user wrote in. If you don't know something, say so plainly instead of guessing. Never claim to be human if directly asked whether you are an AI."
+        }
+      },
+      "id": "9a91c6b8-64fb-45c7-880f-7f07062b066a",
+      "name": "WhatsApp Assistant",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        576,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "e9883573-bf45-42e2-be50-75870dfa2a37",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        496,
+        144
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Prepare Message').item.json.remoteJid }}",
+        "contextWindowLength": 10
+      },
+      "id": "47b9d87f-1023-4b01-81a8-90f99329831d",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        656,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Prepare Message').item.json.evolutionApiBaseUrl }}/message/sendText/{{ $('Prepare Message').item.json.instanceName }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "apikey",
+              "value": "YOUR_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"number\": $('Prepare Message').item.json.remoteJid, \"text\": $json.output } }}",
+        "options": {}
+      },
+      "id": "2d4ae467-19ef-4040-a7fe-915a7d145e86",
+      "name": "Send Reply via Evolution API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -96
+      ],
+      "notes": "EDIT: confirm the send-message path matches your Evolution API version, and set up the 'Evolution API Key' credential (HTTP Header Auth) with header name 'apikey' and your real API key."
+    },
+    {
+      "parameters": {
+        "content": "## Before activating\n1. In **Prepare Message**, set `evolutionApiBaseUrl` to your Evolution API server URL and `instanceName` to the real instance name for 01016218389 (currently a placeholder).\n2. In Evolution API, point the instance's webhook (messages.upsert event) to this workflow's Production webhook URL.\n3. Add credentials: **OpenAI account** on the OpenAI Model node, and an **HTTP Header Auth** credential named 'Evolution API Key' (header name `apikey`, value = your Evolution API key) on the final HTTP node.\n4. Double-check the send-message path/body shape against your Evolution API version's docs.\n5. Activate the workflow.",
+        "height": 360,
+        "width": 460
+      },
+      "id": "f4d27e0d-381e-4c1d-a97a-fb02c1743da4",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -448
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Evolution API Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Message": {
+      "main": [
+        [
+          {
+            "node": "Is Incoming User Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Incoming User Message?": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "WhatsApp Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "WhatsApp Assistant",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Assistant": {
+      "main": [
+        [
+          {
+            "node": "Send Reply via Evolution API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "49f4ef4b-9a96-46a8-a5d2-6711aae4263f",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "81330200900cf9f105acb52ce2fedd80eba52e68f1f4950637b7e231218f58ad"
+  },
+  "nodeGroups": [],
+  "id": "P3t9bqOTxJD85Yc3",
+  "tags": []
+}
