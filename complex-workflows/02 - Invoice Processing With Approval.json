@@ -1,0 +1,804 @@
+{
+  "name": "Invoice Processing With Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Invoice processing\nReads PDF invoices from Gmail, extracts the fields, skips duplicates and asks for approval above a limit.\n\n1. Connect Gmail, OpenAI, Telegram, Google Sheets\n2. Set chat ID, spreadsheet ID and `approvalLimit` in Config\n3. Data table `invoices`: invoiceKey, vendor, total, currency, status\n4. Sheet tab `Invoices` headers: invoiceKey, vendor, invoiceNumber, invoiceDate, total, currency, status",
+        "width": 460,
+        "height": 320
+      },
+      "id": "923daaba-31f0-510b-bc2e-5d8a2675ffee",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 10,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment filename:pdf subject:(invoice OR فاتورة)"
+        },
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      },
+      "id": "38f8ee32-47a3-5907-b480-dab024736755",
+      "name": "New Invoice Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  for (const file of Object.values(item.binary || {})) {\n    if (file.mimeType === 'application/pdf' || /\\.pdf$/i.test(file.fileName || '')) {\n      out.push({ json: { fileName: file.fileName }, binary: { data: file } });\n    }\n  }\n}\nreturn out;"
+      },
+      "id": "6bf39118-c214-5719-b570-209ca4cd49b8",
+      "name": "Keep PDF Attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "abfffe59-92f7-5491-848b-99478bacd8be",
+      "name": "Loop Invoices",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "d0f447d8-a6dc-5864-94fb-d2dddda6e9ed",
+      "name": "Read PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        680,
+        320
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text.slice(0, 15000) }}",
+        "schemaType": "fromAttributes",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "vendor",
+              "description": "Company that issued the invoice",
+              "required": true
+            },
+            {
+              "name": "invoiceNumber",
+              "description": "Invoice number",
+              "required": true
+            },
+            {
+              "name": "invoiceDate",
+              "description": "Issue date as YYYY-MM-DD",
+              "required": false
+            },
+            {
+              "name": "subtotal",
+              "type": "number",
+              "description": "Total before tax",
+              "required": false
+            },
+            {
+              "name": "tax",
+              "type": "number",
+              "description": "Tax amount",
+              "required": false
+            },
+            {
+              "name": "total",
+              "type": "number",
+              "description": "Grand total",
+              "required": true
+            },
+            {
+              "name": "currency",
+              "description": "ISO currency code",
+              "required": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2eb34175-dd89-5d5d-bd8e-2650e2969cd9",
+      "name": "Extract Fields",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "713a5f81-906c-58cb-891c-dbe94442861a",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        900,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c563e272-7a0d-519d-9a54-aaf48439fa62",
+              "name": "approvalLimit",
+              "type": "number",
+              "value": 5000
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3e488b99-a30a-52f8-a2fa-972fce5ada94",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Extract Fields').first().json.output;\nconst limit = $input.first().json.approvalLimit;\nconst total = Number(d.total) || 0;\nconst issues = [];\nif (!d.vendor || !d.invoiceNumber) issues.push('missing vendor or invoice number');\nif (total <= 0) issues.push('total is not a positive number');\nif (d.subtotal && d.tax != null && Math.abs(Number(d.subtotal) + Number(d.tax) - total) > 1) {\n  issues.push('subtotal + tax does not match total');\n}\nconst invoiceKey = `${d.vendor}|${d.invoiceNumber}`.toLowerCase().replace(/\\s+/g, '');\nreturn [{ json: { ...d, total, currency: d.currency || 'EGP', invoiceKey, issues: issues.join('; '), needsApproval: total > limit || issues.length > 0 } }];"
+      },
+      "id": "6818ba03-c3fe-5079-92be-6d92a43569d5",
+      "name": "Validate Invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "invoices"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "invoiceKey",
+              "keyValue": "={{ $json.invoiceKey }}",
+              "condition": "eq"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "25dee807-6cba-5117-88ec-17f835c59552",
+      "name": "Find Existing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "44666ab8-d4ca-5dc6-b0de-d74eab681efd",
+              "leftValue": "={{ !$json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6667e848-42b6-50f7-b295-21b20c9bfd2d",
+      "name": "Is New?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Duplicate invoice skipped: {{ $('Validate Invoice').first().json.vendor }} #{{ $('Validate Invoice').first().json.invoiceNumber }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "941b95b7-ab05-51b1-8e69-9941e823b721",
+      "name": "Warn Duplicate",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2100,
+        560
+      ],
+      "webhookId": "b9aa2bd4-ffe9-5356-bdec-cb9e7b31cc59"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cb177354-d4e0-59b8-a3ee-aeaf97051813",
+              "leftValue": "={{ $('Validate Invoice').first().json.needsApproval }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "26667ccc-0161-5f20-ab4e-2c37463baf23",
+      "name": "Needs Approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": "=Invoice from {{ $('Validate Invoice').first().json.vendor }}\nNumber: {{ $('Validate Invoice').first().json.invoiceNumber }}\nTotal: {{ $('Validate Invoice').first().json.total }} {{ $('Validate Invoice').first().json.currency }}\nIssues: {{ $('Validate Invoice').first().json.issues || 'none' }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Reject"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "e9626330-d675-5180-ba2a-95cbf3fcdabe",
+      "name": "Ask Approval",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2320,
+        140
+      ],
+      "webhookId": "a4686a9c-bd7f-5d15-b8a0-cab756e55202"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b33ba104-a7d9-580f-94ce-f57caa173759",
+              "name": "status",
+              "type": "string",
+              "value": "={{ $json.data ? ($json.data.approved ? 'approved' : 'rejected') : 'auto-approved' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "51dac8ab-3ef3-5c0f-8f14-4298d2997ce7",
+      "name": "Set Status",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "invoiceKey": "={{ $('Validate Invoice').first().json.invoiceKey }}",
+            "vendor": "={{ $('Validate Invoice').first().json.vendor }}",
+            "total": "={{ $('Validate Invoice').first().json.total }}",
+            "currency": "={{ $('Validate Invoice').first().json.currency }}",
+            "status": "={{ $('Set Status').first().json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "invoiceKey",
+              "displayName": "invoiceKey",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "b0bb9c0e-1072-504e-8a51-fb9416dd6214",
+      "name": "Remember Invoice",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "invoiceKey": "={{ $('Validate Invoice').first().json.invoiceKey }}",
+            "vendor": "={{ $('Validate Invoice').first().json.vendor }}",
+            "total": "={{ $('Validate Invoice').first().json.total }}",
+            "currency": "={{ $('Validate Invoice').first().json.currency }}",
+            "status": "={{ $('Set Status').first().json.status }}",
+            "invoiceNumber": "={{ $('Validate Invoice').first().json.invoiceNumber }}",
+            "invoiceDate": "={{ $('Validate Invoice').first().json.invoiceDate }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "invoiceKey",
+              "displayName": "invoiceKey",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoiceNumber",
+              "displayName": "invoiceNumber",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoiceDate",
+              "displayName": "invoiceDate",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2af24fb4-194e-5a65-8def-fb77f0dcca4e",
+      "name": "Log To Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Could not process invoice file {{ $('Loop Invoices').first().json.fileName }}. Please check it manually.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d8939216-ae37-5eab-b993-6cc6ae67b96d",
+      "name": "Report Read Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1220,
+        560
+      ],
+      "webhookId": "ba61bbf0-582b-59ec-9be3-cf784d6e908a"
+    }
+  ],
+  "connections": {
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Fields",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Invoice Email": {
+      "main": [
+        [
+          {
+            "node": "Keep PDF Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep PDF Attachments": {
+      "main": [
+        [
+          {
+            "node": "Loop Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Invoices": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Read PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Read Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Fields": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Read Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Validate Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Invoice": {
+      "main": [
+        [
+          {
+            "node": "Find Existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing": {
+      "main": [
+        [
+          {
+            "node": "Is New?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New?": {
+      "main": [
+        [
+          {
+            "node": "Needs Approval?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Warn Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Approval?": {
+      "main": [
+        [
+          {
+            "node": "Ask Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Approval": {
+      "main": [
+        [
+          {
+            "node": "Set Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status": {
+      "main": [
+        [
+          {
+            "node": "Remember Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember Invoice": {
+      "main": [
+        [
+          {
+            "node": "Log To Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log To Sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warn Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Loop Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Read Error": {
+      "main": [
+        [
+          {
+            "node": "Loop Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
