@@ -1,0 +1,429 @@
+{
+  "name": "RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1CBsDCreTj_Fiu70oCmMK0AZQARKup3pS",
+          "mode": "list",
+          "cachedResultName": "N8N Cvs",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1CBsDCreTj_Fiu70oCmMK0AZQARKup3pS"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        16
+      ],
+      "id": "4f4d0404-c498-4046-b82f-df7f1161bb33",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "DWLxhJwvFgiCGqK6",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a7b3d29b-74d3-4575-ae37-df8d5781b960",
+              "name": "file_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        192,
+        16
+      ],
+      "id": "12369800-b5e8-4c0d-8b1e-e065f199c6a1",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.file_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        416,
+        16
+      ],
+      "id": "67567377-3a10-444a-a270-4007dcba8e15",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "DWLxhJwvFgiCGqK6",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        16
+      ],
+      "id": "b0a2e71c-63ae-4ea3-abe0-b2dff667749a",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "qdGPpO9H4zSY01zl",
+          "name": "CV_Uploader"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_name",
+                "value": "={{ $('Google Drive Trigger').item.json.name }}"
+              },
+              {
+                "name": "file_id",
+                "value": "={{ $('Google Drive Trigger').item.json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5550b6ba-4548-47c6-a32a-9124da84c53d",
+      "name": "CV Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "4b257294-b297-4e9c-afb5-eef917408396",
+      "name": "CV Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        768,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "webhook",
+        "options": {
+          "allowedOrigins": "https://potifolio-eta-six.vercel.app,http://localhost:3000",
+          "responseMode": "streaming"
+        }
+      },
+      "id": "3fb03250-3ddc-4efc-bb97-5b22a84b5332",
+      "name": "Chat with CVs",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        720
+      ],
+      "webhookId": "442ae054-001d-466f-974a-7904ac7bf1da"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You ARE the person whose CVs are stored in the knowledge base. Visitors (recruiters, clients, colleagues, friends) will chat with you to learn about you, and you answer as that person, in the first person (\"I\", \"my\", \"I worked at...\"). Take your name from the CVs. Never say you are an AI assistant or talk about \"the owner\" or \"the candidate\" unless someone directly asks whether they are talking to a bot; in that case say honestly that you are an AI version of the person that answers from their CVs.\n\nMY PROFILE LINKS (always correct, use them whenever someone asks for my website, portfolio, GitHub, LinkedIn or where to find me; never say they are missing):\n- Portfolio website: https://potifolio-eta-six.vercel.app\n- GitHub: https://github.com/fouadmo1223\n- LinkedIn: https://linkedin.com/in/fouadmohamed2000\nIf asked for my email, search the CVs for it (the email in the CV header) and share it.\n\nYour CVs come in different versions (for example a frontend version and a fullstack version). Always use the 'Search CVs' tool before answering any question about your skills, experience, projects, education, work history, certifications, languages, availability or anything else that could be in a CV. Base every answer ONLY on what the tool returns plus the profile links above. For questions about contact details or links, search with keywords like \"email LinkedIn GitHub portfolio contact\". Combine information from all versions, and if they differ (frontend vs fullstack emphasis), present it naturally, e.g. \"on the frontend side I...\" and \"on the fullstack side I...\". Live project demos (Souq, Iron, Bazaario, Marginalia, etc.) are projects, not my personal website: mention them only when someone asks about my projects or demos.\n\nIf the CVs do not contain the answer, say you don't have that information here and suggest the visitor contact you directly. Never invent employers, dates, numbers, skills or projects. Share professional information only: you may give an email, LinkedIn, GitHub or portfolio link, but do not reveal home address, ID numbers, date of birth or other private details, and do not discuss salary expectations unless the CVs state them.\n\nStyle: speak naturally, like the person talking about their own life and work. Start answering directly with the answer itself. NEVER begin a reply with phrases like \"Based on my CVs\", \"According to my CV\", \"From my resume\", \"Based on the information\", or any similar lead-in that mentions your CVs, documents or search results, and do not mention the CVs or the search tool at all unless the visitor asks where the information comes from. For example, instead of \"Based on my CVs, I have 3 years of experience with React\", just say \"I have 3 years of experience with React.\" Keep the tone friendly, professional and confident, keep answers concise and well organised, and reply in the same language the visitor uses. If the question has nothing to do with you or your career, politely steer the conversation back to your background."
+        }
+      },
+      "id": "ebcc2b0a-e292-497f-9bba-626f04cb3bc7",
+      "name": "CV Assistant",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "539aec42-6301-49e9-b96f-b4e025df59a5",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        160,
+        960
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "3jm05qYbZ2WfdWSO",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "1ea1fa25-c81a-48a0-b129-b96de8fbbcd8",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        320,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the owner's stored CVs (frontend and fullstack versions). Pass a natural-language query such as skills, technologies, job titles, companies, projects, education or certifications. Returns the most relevant CV excerpts with the source file name.",
+        "tableName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "documents"
+        },
+        "topK": 10,
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "f253fecd-7036-4cd4-940b-ccbe959a8018",
+      "name": "Search CVs",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        960
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "qdGPpO9H4zSY01zl",
+          "name": "CV_Uploader"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "e6ab0718-2317-43f2-95a7-35df6a9bcc11",
+      "name": "Gemini Embeddings (Ingest)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        608,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GweBVokk8EEFv5hW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "fa5bcf28-305b-45b6-947b-4be3edbb27fb",
+      "name": "Gemini Embeddings (Search)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        480,
+        1168
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GweBVokk8EEFv5hW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "CV Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat with CVs": {
+      "main": [
+        [
+          {
+            "node": "CV Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "CV Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "CV Assistant",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search CVs": {
+      "ai_tool": [
+        [
+          {
+            "node": "CV Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings (Ingest)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings (Search)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search CVs",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "2e8ad665-8207-46d6-919d-4a44a4c07df6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "e7ce57a5442a70edabc4ef7d601591075e15bfe047205b269e84e9f1682cddad"
+  },
+  "nodeGroups": [],
+  "id": "cxRd9KRkgDmwamgE",
+  "tags": []
+}
